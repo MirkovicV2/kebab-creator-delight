@@ -44,7 +44,7 @@ const ContactPage = () => {
 
                   <div className="grid gap-3 sm:grid-cols-[0.82fr_1.18fr]">
                     <div className="rounded-[24px] border border-black/10 bg-black/[0.03] p-4 sm:p-5">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-black/52">Teléfonos</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-black/52">Teléfono</p>
                       <div className="mt-3 space-y-3 text-[13px] font-semibold uppercase tracking-[0.08em] text-black/84 sm:text-[14px]">
                         {restaurantPhones.map((phone) => (
                           <a key={phone.href} href={phone.href} className="block hover:text-black">

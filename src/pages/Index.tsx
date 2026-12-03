@@ -305,7 +305,7 @@ const Index = () => {
                   </div>
 
                   <div className="grid gap-2 border-t border-black/10 pt-3 sm:grid-cols-[160px_1fr]">
-                    <p>Teléfonos</p>
+                    <p>Teléfono</p>
                     <div className="space-y-2">
                       {restaurantPhones.map((phone) => (
                         <a key={phone.href} href={phone.href} className="block text-black hover:text-black/70">
