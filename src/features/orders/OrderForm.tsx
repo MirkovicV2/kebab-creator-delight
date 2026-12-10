@@ -7,6 +7,7 @@ import { useCatalog } from "@/features/menu/CatalogContext";
 import { getDefaultSelections } from "@/features/menu/lib/menu";
 import type { MenuProduct } from "@/features/menu/data";
 import { api, message } from "./client";
+import EmbeddedPayment, { type EmbeddedSession } from "./EmbeddedPayment";
 import { money, type CartLine, type Customer, type Selection } from "./types";
 
 export const cartKey = "dejavu.delivery.cart.v1";
@@ -127,7 +128,6 @@ export default function OrderForm({
   localSimulation: boolean;
 }) {
   const catalog = useCatalog();
-  const paymentProvider = localSimulation ? "el simulador local" : "Stripe Test";
   const first =
     catalog.products.find((p) => p.id === requested) ??
     catalog.products.find((p) => p.categoryId === "turkish-specialties") ??
@@ -141,6 +141,7 @@ export default function OrderForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const [checkout, setCheckout] = useState<EmbeddedSession | null>(null);
   const [customer, setCustomer] = useState<Customer>({
     name: "",
     phone: "",
@@ -197,12 +198,21 @@ export default function OrderForm({
       const last = JSON.parse(sessionStorage.getItem(attemptKey) || "null");
       const attempt = last?.fingerprint === fingerprint ? last.attempt : crypto.randomUUID();
       sessionStorage.setItem(attemptKey, JSON.stringify({ fingerprint, attempt }));
-      const result = await api<{ ref: string; url: string }>("/api/checkout", "POST", { ...body, attempt });
+      const result = await api<EmbeddedSession | { ref: string; url: string }>("/api/checkout", "POST", {
+        ...body,
+        attempt,
+      });
       sessionStorage.setItem(
         attemptKey,
         JSON.stringify({ fingerprint, attempt, ref: result.ref, cart: JSON.stringify(cart) }),
       );
-      window.location.assign(result.url);
+      if ("url" in result) {
+        window.location.assign(result.url);
+      } else {
+        setCheckout(result);
+        submitting.current = false;
+        setBusy(false);
+      }
     } catch (e) {
       if ((e as { status?: number }).status === 410) sessionStorage.removeItem(attemptKey);
       setError(message(e));
@@ -210,6 +220,45 @@ export default function OrderForm({
       submitting.current = false;
     }
   }
+  if (checkout)
+    return (
+      <>
+        <Navbar />
+        <EmbeddedPayment session={checkout} total={total} onBack={() => setCheckout(null)}>
+          <ul>
+            {lines.map(
+              ({ product, quantity, selections }, i) =>
+                product && (
+                  <li className="cart-line" key={i}>
+                    <div className="split">
+                      <strong>
+                        {quantity} × {product.name}
+                      </strong>
+                      <span>{money(unitPrice(product, selections) * quantity)}</span>
+                    </div>
+                    <small>
+                      {extras(product, selections)
+                        .map((extra) => extra.name)
+                        .join(" · ")}
+                    </small>
+                  </li>
+                ),
+            )}
+          </ul>
+          <p className="split">
+            <span>Reparto</span>
+            <span>{money(zone?.feeCents ?? 0)}</span>
+          </p>
+          <p>
+            <strong>Dirección de entrega</strong>
+            <br />
+            {customer.street} {customer.house}, {customer.postcode}
+            {customer.unit && " · " + customer.unit}
+          </p>
+        </EmbeddedPayment>
+        <Footer />
+      </>
+    );
   return (
     <>
       <Navbar />
@@ -230,7 +279,7 @@ export default function OrderForm({
             El local ha pausado los pedidos.
           </p>
         )}
-        <div className="service-columns">
+        <fieldset className="service-columns min-w-0" disabled={busy}>
           <section className="service-panel space-y-5">
             <h2>Elige tu plato</h2>
             <div className="service-form">
@@ -433,8 +482,10 @@ export default function OrderForm({
                   }
                 >
                   {busy
-                    ? "Abriendo " + paymentProvider + "…"
-                    : "Pagar " + money(total) + " en " + paymentProvider}
+                    ? "Preparando el pago…"
+                    : localSimulation
+                      ? "Pagar " + money(total) + " en el simulador local"
+                      : "Pagar " + money(total)}
                 </button>
                 {error && (
                   <p role="alert" className="notice">
@@ -444,7 +495,7 @@ export default function OrderForm({
               </form>
             </section>
           </div>
-        </div>
+        </fieldset>
       </main>
       <Footer />
     </>

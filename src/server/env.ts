@@ -4,6 +4,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 export interface Bindings {
   DB: D1Database;
   STRIPE_SECRET_KEY?: string;
+  STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   APP_ORIGIN?: string;
 }

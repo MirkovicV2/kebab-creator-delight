@@ -46,8 +46,12 @@ export interface SessionData {
   mode: string;
   payment_intent: string | { id: string } | null;
   url: string | null;
+  ui_mode?: string | null;
+  client_secret?: string | null;
 }
-export interface HostedCheckout {
+export type CheckoutConfiguration = { mode: "hosted" } | { mode: "embedded"; publishableKey: string };
+export interface CheckoutGateway {
+  configuration(): CheckoutConfiguration;
   create(
     ref: string,
     lines: LineSnapshot[],
@@ -55,15 +59,25 @@ export interface HostedCheckout {
     origin: string,
     expires: number,
     number: number,
+    checkoutUI: CheckoutConfiguration["mode"],
   ): Promise<SessionData>;
   retrieve(sessionId: string): Promise<SessionData>;
   refundedCents(intent: string): Promise<number>;
 }
-export function stripeGateway(env: Bindings): HostedCheckout {
+export function stripeGateway(env: Bindings): CheckoutGateway {
   const stripe = stripeTest(env);
   webhookSigningSecret(env);
   return {
-    create(ref, lines, fee, origin, expires, number) {
+    configuration() {
+      if (env.STRIPE_SECRET_KEY === "sk_test_localfixture") return { mode: "hosted" };
+      const key = env.STRIPE_PUBLISHABLE_KEY;
+      if (!key || key === "pk_test_REEMPLAZAR") return { mode: "hosted" };
+      if (!/^pk_test_[A-Za-z0-9_-]+$/.test(key) || key.includes("REEMPLAZAR"))
+        throw new Problem(503, "La clave publicable debe pertenecer al sandbox de Stripe.");
+      return { mode: "embedded", publishableKey: key };
+    },
+    create(ref, lines, fee, origin, expires, number, checkoutUI) {
+      const resultUrl = origin + "/pedido/resultado/" + ref;
       const item = (name: string, amount: number, quantity: number) => ({
         quantity,
         price_data: { currency: "eur", unit_amount: amount, product_data: { name } },
@@ -85,8 +99,14 @@ export function stripeGateway(env: Bindings): HostedCheckout {
             ),
             ...(fee ? [item("Reparto", fee, 1)] : []),
           ],
-          success_url: origin + "/pedido/resultado/" + ref,
-          cancel_url: origin + "/pedido/resultado/" + ref + "?cancelado=1",
+          ...(checkoutUI === "embedded"
+            ? {
+                ui_mode: "embedded_page" as const,
+                locale: "es" as const,
+                return_url: resultUrl,
+                redirect_on_completion: "if_required" as const,
+              }
+            : { success_url: resultUrl, cancel_url: resultUrl + "?cancelado=1" }),
           expires_at: expires,
         },
         { idempotencyKey: "dejavu-checkout-" + ref },

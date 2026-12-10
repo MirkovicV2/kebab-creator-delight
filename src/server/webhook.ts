@@ -3,7 +3,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { Problem } from "./http";
 import { type Order, sessionMatches } from "./orders";
 import type { Bindings } from "./env";
-import { type HostedCheckout, type SessionData, stripeTest, webhookSigningSecret } from "./stripe";
+import { type CheckoutGateway, type SessionData, stripeTest, webhookSigningSecret } from "./stripe";
 
 export async function verifyEvent(env: Bindings, raw: string, signature: string | null) {
   const stripe = stripeTest(env);
@@ -21,7 +21,7 @@ export async function verifyEvent(env: Bindings, raw: string, signature: string 
     throw new Problem(400, "Firma no válida.");
   }
 }
-export async function processEvent(db: D1Database, event: Stripe.Event, gateway: HostedCheckout) {
+export async function processEvent(db: D1Database, event: Stripe.Event, gateway: CheckoutGateway) {
   if (event.livemode !== false) throw new Problem(400, "Solo se admiten eventos de prueba.");
   if (await db.prepare("SELECT 1 FROM stripe_events WHERE id=?").bind(event.id).first()) return;
   if (

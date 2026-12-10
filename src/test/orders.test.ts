@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHmac, randomUUID } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
@@ -11,17 +11,29 @@ import { readCatalog } from "@/server/catalog";
 import { startCheckout, publicStatus } from "@/server/orders";
 import { board, change, staffSession } from "@/server/staff";
 import { processEvent, verifyEvent } from "@/server/webhook";
-import { stripeTest, stripeGateway, type HostedCheckout, type SessionData } from "@/server/stripe";
+import { stripeTest, stripeGateway, type CheckoutGateway, type SessionData } from "@/server/stripe";
 import { isOpen } from "@/server/quote";
 
 const origin = "http://localhost:3000",
   now = new Date("2026-12-10T19:00:00Z");
 const fakeSecret = "whsec_" + randomUUID();
 const open = (path: string) =>
-  getPlatformProxy<{ DB: D1Database }>({ remoteBindings: false, persist: { path } });
+  getPlatformProxy<{ DB: D1Database }>({
+    configPath: join(path, "wrangler.json"),
+    remoteBindings: false,
+    persist: { path },
+  });
 let path: string, proxy: Awaited<ReturnType<typeof open>>, db: D1Database;
 beforeAll(async () => {
   path = await mkdtemp(join(tmpdir(), "dejavu-d1-"));
+  await writeFile(
+    join(path, "wrangler.json"),
+    JSON.stringify({
+      name: "order-tests",
+      compatibility_date: "2026-11-01",
+      d1_databases: [{ binding: "DB", database_name: "test", database_id: randomUUID() }],
+    }),
+  );
   proxy = await open(path);
   db = proxy.env.DB;
   await provisionTestDB(db);
@@ -51,10 +63,11 @@ function payload() {
     },
   };
 }
-function transport() {
+function transport(mode: "embedded" | "hosted" = "hosted") {
   const sessions = new Map<string, SessionData>();
-  const gateway: HostedCheckout = {
-    async create(ref, lines, fee) {
+  const gateway: CheckoutGateway = {
+    configuration: () => (mode === "embedded" ? { mode, publishableKey: "pk_test_example" } : { mode }),
+    async create(ref, lines, fee, _origin, _expires, _number, checkoutUI) {
       const id = "cs_test_" + ref;
       if (!sessions.has(id))
         sessions.set(id, {
@@ -68,7 +81,9 @@ function transport() {
           status: "open",
           payment_status: "unpaid",
           payment_intent: null,
-          url: "https://checkout.stripe.com/c/pay/" + id,
+          url: checkoutUI === "hosted" ? "https://checkout.stripe.com/c/pay/" + id : null,
+          ui_mode: checkoutUI === "embedded" ? "embedded_page" : "hosted_page",
+          client_secret: checkoutUI === "embedded" ? id + "_secret_example" : null,
         });
       return sessions.get(id)!;
     },
@@ -100,6 +115,134 @@ function pay(s: SessionData) {
   s.payment_intent = "pi_" + s.id;
 }
 describe("delivery and Stripe Test", () => {
+  it("only sends the embedded form secret to its cart, reuses it on retry and waits for a verified webhook", async () => {
+    const input = payload();
+    const { gateway, sessions } = transport("embedded");
+    const factory = () => gateway;
+    const receipt = await startCheckout(db, input, factory, origin, now);
+    const session = [...sessions.values()][0];
+    expect(receipt).toEqual({
+      ref: receipt.ref,
+      clientSecret: session.client_secret,
+      publishableKey: "pk_test_example",
+    });
+    expect(await startCheckout(db, input, factory, origin, now)).toEqual(receipt);
+    expect(sessions.size).toBe(1);
+    const row = await db.prepare("SELECT * FROM orders WHERE ref=?").bind(receipt.ref).first();
+    expect(row).toMatchObject({ checkout_ui: "embedded", checkout_url: null, session_id: session.id });
+    expect(JSON.stringify(row)).not.toContain(session.client_secret);
+    expect(await publicStatus(db, receipt.ref)).toEqual({ payment: "pending" });
+    await expect(
+      startCheckout(
+        db,
+        { ...input, customer: { ...input.customer, phone: "600000008" } },
+        factory,
+        origin,
+        now,
+      ),
+    ).rejects.toThrow(/otro carrito/);
+    await expect(
+      startCheckout(
+        db,
+        input,
+        () => ({ ...gateway, retrieve: async () => ({ ...session, id: "cs_test_other" }) }),
+        origin,
+        now,
+      ),
+    ).rejects.toThrow();
+    await expect(
+      startCheckout(
+        db,
+        input,
+        () => ({ ...gateway, retrieve: async () => ({ ...session, livemode: true }) }),
+        origin,
+        now,
+      ),
+    ).rejects.toThrow();
+    pay(session);
+    expect(await startCheckout(db, input, factory, origin, now)).toEqual({
+      ref: receipt.ref,
+      url: origin + "/pedido/resultado/" + receipt.ref,
+    });
+    expect(await publicStatus(db, receipt.ref)).toEqual({ payment: "pending" });
+    await processEvent(db, signedEvent(session), gateway);
+    expect(await publicStatus(db, receipt.ref)).toMatchObject({ payment: "paid", stage: "waiting" });
+  });
+  it("recovers a pre-migration hosted attempt using its original gateway parameters", async () => {
+    const input = payload();
+    const old = transport();
+    await expect(
+      startCheckout(
+        db,
+        input,
+        () => ({
+          ...old.gateway,
+          create: async () => {
+            throw Error("network");
+          },
+        }),
+        origin,
+        now,
+      ),
+    ).rejects.toThrow("network");
+    const { gateway, sessions } = transport("embedded");
+    const result = await startCheckout(db, input, () => gateway, origin, now);
+    const session = [...sessions.values()][0];
+    expect(session.ui_mode).toBe("hosted_page");
+    expect(result).toEqual({ ref: result.ref, url: session.url });
+    expect(await startCheckout(db, input, () => gateway, origin, now)).toEqual(result);
+  });
+  it("uses hosted Stripe when the public key is absent and rejects a wrong key before creating an order", async () => {
+    const input = payload();
+    const sandbox = { DB: db, STRIPE_SECRET_KEY: "sk_test_fromsandbox", STRIPE_WEBHOOK_SECRET: fakeSecret };
+    for (const publishable of [undefined, "", "pk_test_REEMPLAZAR"]) {
+      expect(stripeGateway({ ...sandbox, STRIPE_PUBLISHABLE_KEY: publishable }).configuration()).toEqual({
+        mode: "hosted",
+      });
+    }
+    for (const publishable of ["pk_live_example", "sk_test_example", "pk_test_REEMPLAZAR_extra"]) {
+      const env = {
+        DB: db,
+        STRIPE_SECRET_KEY: "sk_test_fromsandbox",
+        STRIPE_WEBHOOK_SECRET: fakeSecret,
+        STRIPE_PUBLISHABLE_KEY: publishable,
+      };
+      await expect(startCheckout(db, input, () => stripeGateway(env), origin, now)).rejects.toThrow(
+        /publicable/,
+      );
+    }
+    expect(await db.prepare("SELECT 1 FROM orders WHERE attempt=?").bind(input.attempt).first()).toBeNull();
+  });
+  it("asks the Stripe SDK for embedded Checkout with a local return URL and keeps legacy requests identical", async () => {
+    const params: URLSearchParams[] = [];
+    const mock = vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      params.push(new URLSearchParams(String(init?.body)));
+      return Response.json({ id: "cs_test_example" });
+    });
+    try {
+      const gateway = stripeGateway({
+        DB: db,
+        STRIPE_SECRET_KEY: "sk_test_example",
+        STRIPE_WEBHOOK_SECRET: fakeSecret,
+        STRIPE_PUBLISHABLE_KEY: "pk_test_example",
+      });
+      expect(gateway.configuration()).toEqual({ mode: "embedded", publishableKey: "pk_test_example" });
+      const ref = randomUUID();
+      for (const ui of ["embedded", "hosted"] as const) {
+        await gateway.create(ref, [], 250, origin, Math.floor(now.getTime() / 1000) + 3600, 1, ui);
+      }
+      expect(params[0].get("ui_mode")).toBe("embedded_page");
+      expect(params[0].get("return_url")).toBe(origin + "/pedido/resultado/" + ref);
+      expect(params[0].get("redirect_on_completion")).toBe("if_required");
+      expect(params[0].has("success_url")).toBe(false);
+      expect(params[0].has("cancel_url")).toBe(false);
+      expect(params[1].get("success_url")).toBe(origin + "/pedido/resultado/" + ref);
+      expect(params[1].has("ui_mode")).toBe(false);
+      expect(params[1].has("return_url")).toBe(false);
+    } finally {
+      mock.mockRestore();
+    }
+  });
   it("persists one snapshot and one paid ticket through concurrent requests, replays and a D1 restart", async () => {
     const input = payload(),
       { gateway, sessions } = transport();

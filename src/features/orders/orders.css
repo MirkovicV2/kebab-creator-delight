@@ -167,3 +167,40 @@
   cursor: pointer;
   text-decoration: underline;
 }
+.checkout-shell {
+  max-width: 68rem;
+}
+.checkout-recap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.2rem;
+}
+.checkout-recap details {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.checkout-recap summary {
+  padding: 0.6rem 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.checkout-recap summary strong {
+  margin-left: 0.65rem;
+}
+.checkout-recap details > p {
+  margin-top: 0.6rem;
+}
+.checkout-form {
+  min-width: 0;
+  background: white;
+  border: 1px solid hsl(var(--border));
+}
+.checkout-feedback {
+  padding: 1.25rem;
+}
+.checkout-feedback button {
+  margin-top: 0.75rem;
+}

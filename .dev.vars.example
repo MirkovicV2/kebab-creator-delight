@@ -1,5 +1,6 @@
 # Copiar a .dev.vars y sustituir los ejemplos con valores de Stripe Sandbox.
 STRIPE_SECRET_KEY=sk_test_REEMPLAZAR
+STRIPE_PUBLISHABLE_KEY=pk_test_REEMPLAZAR
 STRIPE_WEBHOOK_SECRET=whsec_REEMPLAZAR
 # Debe coincidir con la URL usada en el navegador (3000 en Next, 8787 en Workers).
 APP_ORIGIN=http://localhost:3000

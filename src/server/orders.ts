@@ -3,7 +3,7 @@ import type { LineSnapshot, Payment, PublicStatus, Stage } from "@/features/orde
 import { readCatalog } from "./catalog";
 import { digest, Problem } from "./http";
 import { checkoutInput, quote } from "./quote";
-import type { HostedCheckout, SessionData } from "./stripe";
+import type { CheckoutConfiguration, CheckoutGateway, SessionData } from "./stripe";
 
 export interface Order {
   ref: string;
@@ -16,6 +16,7 @@ export interface Order {
   stage: Stage;
   session_id: string | null;
   checkout_url: string | null;
+  checkout_ui: CheckoutConfiguration["mode"];
   intent: string | null;
 }
 export interface LineRow {
@@ -50,12 +51,13 @@ export function sessionMatches(order: Order, session: SessionData) {
 export async function startCheckout(
   db: D1Database,
   raw: unknown,
-  gateway: () => HostedCheckout,
+  gateway: () => CheckoutGateway,
   origin: string,
   now = new Date(),
 ) {
   const input = checkoutInput.parse(raw);
-  let checkout: HostedCheckout | undefined;
+  let checkout: CheckoutGateway | undefined;
+  let configuration: CheckoutConfiguration | undefined;
   const hash = await digest(JSON.stringify(input));
   const find = () => db.prepare("SELECT * FROM orders WHERE attempt=?").bind(input.attempt).first<Order>();
   let order = await find();
@@ -63,13 +65,14 @@ export async function startCheckout(
   if (!order) {
     const catalog = await readCatalog(db);
     const q = quote(catalog, input, now);
-    checkout = gateway(); // Verify payment and signing configuration before reserving an order number.
+    checkout = gateway();
+    configuration = checkout.configuration();
     const ref = crypto.randomUUID();
     await db.batch([
       db
         .prepare(
-          `INSERT INTO orders(ref,attempt,fingerprint,created,name,phone,address,zone_name,subtotal_cents,fee_cents,total_cents)
-        SELECT ?,?,?,?,?,?,?,?,?,?,? FROM catalog_revision WHERE id=1 AND revision=? ON CONFLICT(attempt) DO NOTHING`,
+          `INSERT INTO orders(ref,attempt,fingerprint,created,name,phone,address,zone_name,subtotal_cents,fee_cents,total_cents,checkout_ui)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,? FROM catalog_revision WHERE id=1 AND revision=? ON CONFLICT(attempt) DO NOTHING`,
         )
         .bind(
           ref,
@@ -83,6 +86,7 @@ export async function startCheckout(
           q.subtotalCents,
           q.feeCents,
           q.totalCents,
+          configuration.mode,
           catalog.revision,
         ),
       ...q.lines.map((l, index) =>
@@ -113,40 +117,67 @@ export async function startCheckout(
   if (order.payment === "expired" || age >= 3600000)
     throw new Problem(410, "El intento de pago ha caducado. Inicia otro pedido.");
   if (retrying) quote(await readCatalog(db), input, now);
-  // A signed webhook is the only source of payment confirmation. Reuse an existing hosted session on retry.
-  if (order.session_id && order.checkout_url) return { ref: order.ref, url: order.checkout_url };
-  // Stripe requires at least 30 minutes remaining. Never issue a new key after a network failure.
-  if (age >= 28 * 60000)
-    throw new Problem(
-      409,
-      "El enlace pendiente no se puede recuperar todavía. Consulta el estado del pedido.",
+  if (order.checkout_ui === "hosted" && order.session_id && order.checkout_url)
+    return { ref: order.ref, url: order.checkout_url };
+  checkout ??= gateway();
+  if (order.checkout_ui === "embedded") {
+    configuration ??= checkout.configuration();
+    if (configuration.mode !== "embedded") throw new Problem(503, "El entorno de pago ha cambiado.");
+  }
+  let session: SessionData;
+  if (order.session_id) {
+    // Retrieve the original session. Client secrets stay out of D1.
+    session = await checkout.retrieve(order.session_id);
+  } else {
+    // Stripe requires at least 30 minutes remaining. Never issue a new key after a network failure.
+    if (age >= 28 * 60000)
+      throw new Problem(
+        409,
+        "El intento de pago no se puede recuperar todavía. Consulta el estado del pedido.",
+      );
+    const lines = await db
+      .prepare("SELECT * FROM order_lines WHERE order_ref=? ORDER BY sort")
+      .bind(order.ref)
+      .all<LineRow>();
+    session = await checkout.create(
+      order.ref,
+      lines.results.map(lineSnapshot),
+      order.fee_cents,
+      origin,
+      Math.floor(order.created / 1000) + 3600,
+      order.number,
+      order.checkout_ui,
     );
-  const lines = await db
-    .prepare("SELECT * FROM order_lines WHERE order_ref=? ORDER BY sort")
-    .bind(order.ref)
-    .all<LineRow>();
-  const session = await (checkout ?? gateway()).create(
-    order.ref,
-    lines.results.map(lineSnapshot),
-    order.fee_cents,
-    origin,
-    Math.floor(order.created / 1000) + 3600,
-    order.number,
-  );
-  if (
-    !sessionMatches(order, session) ||
-    !session.url ||
-    new URL(session.url).origin !== "https://checkout.stripe.com"
-  )
+  }
+  if (!sessionMatches(order, session) || (order.session_id && order.session_id !== session.id))
     throw new Problem(502, "Stripe no ha devuelto una sesión de prueba válida.");
-  const linked = await db
-    .prepare(
-      "UPDATE orders SET session_id=?,checkout_url=? WHERE ref=? AND (session_id IS NULL OR session_id=?)",
-    )
-    .bind(session.id, session.url, order.ref, session.id)
-    .run();
-  if (!linked.meta.changes) throw new Problem(409, "La sesión de pago ha cambiado.");
-  return { ref: order.ref, url: session.url };
+  if (order.checkout_ui === "embedded" && session.ui_mode !== "embedded_page")
+    throw new Problem(502, "Stripe no ha devuelto el formulario solicitado.");
+  if (
+    order.checkout_ui === "hosted" &&
+    (!session.url || new URL(session.url).origin !== "https://checkout.stripe.com")
+  )
+    throw new Problem(502, "Stripe no ha devuelto el enlace de pago solicitado.");
+  if (!order.session_id) {
+    const linked = await db
+      .prepare(
+        "UPDATE orders SET session_id=?,checkout_url=? WHERE ref=? AND (session_id IS NULL OR session_id=?)",
+      )
+      .bind(session.id, order.checkout_ui === "hosted" ? session.url : null, order.ref, session.id)
+      .run();
+    if (!linked.meta.changes) throw new Problem(409, "La sesión de pago ha cambiado.");
+  }
+  if (session.status === "expired") throw new Problem(410, "El intento de pago ha caducado.");
+  // The result page waits for a verified webhook even when Stripe.js has already finished.
+  if (session.status === "complete") return { ref: order.ref, url: result };
+  if (order.checkout_ui === "hosted") return { ref: order.ref, url: session.url! };
+  if (session.status !== "open" || !session.client_secret || configuration?.mode !== "embedded")
+    throw new Problem(502, "El formulario de pago no está disponible.");
+  return {
+    ref: order.ref,
+    clientSecret: session.client_secret,
+    publishableKey: configuration.publishableKey,
+  };
 }
 export async function publicStatus(db: D1Database, ref: string): Promise<PublicStatus> {
   const order = await db
