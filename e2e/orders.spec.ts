@@ -11,6 +11,8 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   expect(anonymousMailbox.status()).toBe(307);
   expect(anonymousMailbox.headers().location).toMatch(/\/gestion\/acceso$/);
   expect((await request.get("/api/gestion")).status()).toBe(401);
+  expect((await request.get("/api/gestion/incidencias")).status()).toBe(401);
+  expect((await request.get("/gestion/incidencias", { maxRedirects: 0 })).status()).toBe(307);
   expect((await request.post("/api/gestion", { data: { type: "pause", paused: true } })).status()).toBe(
     401,
   );
@@ -140,6 +142,7 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
       await ticket.getByRole("button", { name: action, exact: true }).click();
       await expect(currentStep).toContainText(stage);
       await expect(tracking.getByRole("heading", { name: stage, level: 1, exact: true })).toBeVisible();
+      if (stage !== "Entregado") await expect(tracking.getByText(/Entrega estimada/)).toBeVisible();
     }
     await expect(ticket).toHaveCount(0);
     await staff.reload();
