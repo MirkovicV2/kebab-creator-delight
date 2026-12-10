@@ -1,117 +1,91 @@
-# Deja Vu
+# DejaVu Kebab · Pedidos a domicilio
 
-Web hecha con Vite + React.
+Versión local de la web del restaurante con Next.js App Router, D1 y Stripe Checkout en modo prueba. El cliente elige platos y extras sin registrarse. El local recibe en su panel los pedidos cuyo pago ha confirmado Stripe.
 
-## Datos y base de datos
+## Puesta en marcha
 
-La carta utiliza [LokiJS](https://github.com/techfort/LokiJS), una base NoSQL
-documental embebida que se ejecuta en memoria dentro del navegador. No requiere
-instalar ni mantener un servidor de base de datos y funciona en hosting estático.
+Abre en IntelliJ el directorio de trabajo de la rama `feat/nextjs-pedidos-stripe-test`. Usa Node **22.24.0** (también indicado en `.nvmrc`) y npm. Si PowerShell muestra otra versión con `node -v`, puedes seleccionar la instalación que se preparó en este PC para la terminal actual.
 
-- `src/features/menu/data/catalog.json`: categorías, productos y opciones compartidas.
-- `src/features/menu/data/restaurant.json`: contacto, horarios y enlaces del local.
-- `src/features/menu/data/allergens.json`: definiciones de alérgenos.
-- `src/features/menu/data/database.ts`: carga los documentos y consulta productos
-  por ID, categoría o destacados, conservando el orden de la carta.
-- `src/features/menu/data/images.ts`: rutas de las fotografías WebP.
+```powershell
+$env:Path = "$env:LOCALAPPDATA\deja-vu-node22\node_modules\node\bin;$env:LOCALAPPDATA\deja-vu-node22\node_modules\.bin;$env:Path"
+node -v
+```
 
-Para actualizar la carta, edita los documentos JSON y vuelve a generar/publicar
-la web. Los precios son números en euros; las opciones indican suplementos
-respecto al precio base. `modifierGroups` reutiliza los grupos definidos en
-`modifiers`, y `imageKey: null` conserva los productos sin foto. Una descripción
-larga omitida usa la descripción normal; las etiquetas, alérgenos y opciones
-omitidos se interpretan como listas vacías.
+Instala las dependencias, prepara D1 y arranca Next desde el directorio del proyecto.
 
-Los JSON versionados son el almacenamiento permanente de la carta. En cada
-visita se crea la base en memoria con los datos publicados, sin cachés locales
-de precios que puedan quedarse desactualizados. Las fotografías se encuentran
-en `public/images/`, optimizadas en WebP hasta 1600 píxeles.
-
-## Desarrollo y comprobaciones
-
-```bash
-npm ci --omit=peer
+```sh
+npm ci
+npm run db:migrate
+npm run db:seed
+npm run staff:create -- tablet
 npm run dev
 ```
 
-Los paquetes peer necesarios ya están declarados en `package.json`. La opción
-`--omit=peer` evita instalar herramientas opcionales que no usa el proyecto.
-Para limpiar una instalación anterior: `npm prune --omit=peer`.
+La web queda en [localhost:3000](http://localhost:3000), con [carta](http://localhost:3000/carta), [pedidos](http://localhost:3000/pedido-online) y [panel del local](http://localhost:3000/gestion). En la primera alta, el comando guarda el usuario y la contraseña aleatoria en `.local/tablet.txt`, excluido de Git. Abre ese archivo localmente para iniciar sesión. Para crear otro usuario puedes definir `STAFF_PASSWORD` en la terminal y ejecutar `npm run staff:create -- otro-usuario` con una contraseña de 14 a 128 caracteres. Volver a ejecutar el comando para un usuario existente conserva su acceso. Las sesiones del personal caducan a las 12 horas y «Cerrar sesión» las revoca en D1.
 
-```bash
-npm run typecheck
+Las migraciones y la carga inicial usan D1 **local**. Los datos se guardan en `.wrangler/state/v3/d1` dentro del proyecto. Puedes detener y volver a arrancar el servidor con `npm run dev`. Conserva esa carpeta para recuperar pedidos, disponibilidad, usuarios y cambios de estado. Ejecutar de nuevo `db:seed` añade documentos iniciales que falten y respeta los registros existentes.
+
+## Probar el cobro con Stripe
+
+En este PC está instalada la CLI de Stripe 1.56.2. Añádela a la terminal de PowerShell que usará el listener. En otros equipos puedes instalarla siguiendo la [guía de Stripe](https://docs.stripe.com/stripe-cli).
+
+```powershell
+$env:Path = "$env:LOCALAPPDATA\deja-vu-stripe-cli\v1.56.2;$env:Path"
+stripe --version
+```
+
+1. Activa un sandbox en Stripe. Copia `.dev.vars.example` a `.dev.vars` (`Copy-Item .dev.vars.example .dev.vars` en PowerShell). Define `STRIPE_SECRET_KEY` con la clave secreta `sk_test_…` de ese sandbox. `APP_ORIGIN` debe coincidir con la dirección que abres en el navegador, incluido el puerto.
+2. En otra terminal inicia sesión con la CLI de Stripe y reenvía los eventos de ese mismo sandbox.
+
+   ```sh
+   stripe login
+   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired,charge.refunded,refund.created,refund.updated --forward-to http://localhost:3000/api/stripe/webhook
+   ```
+
+3. Guarda el secreto `whsec_…` que imprime `stripe listen` como `STRIPE_WEBHOOK_SECRET` en `.dev.vars`. Reinicia Next. Deja el listener abierto durante el pago.
+4. Abre `/gestion`, inicia sesión y pulsa **Activar avisos sonoros**. En otra ventana, abre `/pedido-online` durante el horario de reparto. Para probar un total concreto, elige dos kebabs de pollo con un extra de pan cada uno. Productos **15,40 €**, reparto **2,50 €**, total **17,90 €**. Usa la zona **Rivas Centro**, la calle **Calle de Prueba Rivas Centro**, número **1**, CP **28523** y datos de cliente ficticios.
+5. Pulsa **Pagar** y completa el Checkout alojado con la tarjeta de prueba **4242 4242 4242 4242**, una fecha futura y un CVC de tres cifras. La página de retorno muestra **Confirmando pago** hasta que llegue el webhook. Una vez confirmado aparecen el número de pedido y la indicación **Pendiente de aceptación**. Si cancela en Stripe, el cliente puede volver al carrito y retomar el mismo intento. El estado de la sesión expirada se recibe también por webhook.
+
+Una sesión creada desde un evento genérico de la CLI carece de la referencia del pedido. Para verificar la comanda de extremo a extremo, inicia el pago en la propia web. Las credenciales y los archivos de D1 están excluidos de Git. [CLI de Stripe](https://docs.stripe.com/stripe-cli/use-cli) · [Tarjetas de prueba](https://docs.stripe.com/testing) · [Confirmación de pagos](https://docs.stripe.com/checkout/fulfillment).
+
+## Uso en el local
+
+Para probar `/gestion` en una tablet Android física por USB, activa la depuración USB, autoriza el PC y, con Android Platform Tools, ejecuta `adb reverse tcp:3000 tcp:3000`. Abre `http://localhost:3000/gestion` en Chrome de la tablet. Así la web y la D1 siguen en tu ordenador. [Acceso al servidor local desde Android](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).
+
+El panel consulta el servidor cada tres segundos. Una comanda pagada queda destacada hasta su aceptación. El navegador recuerda los números que ya han sonado en esa tablet. Tras recargar, el navegador puede requerir que se vuelva a activar el audio. El personal puede aceptar, iniciar la preparación, marcar en reparto y entregar. D1 registra el usuario y la hora de cada transición. El historial muestra los últimos 30 pedidos finalizados.
+
+**Pausar pedidos** cierra las nuevas solicitudes. En **Disponibilidad** puedes buscar un plato, marcarlo agotado y volver a ofrecerlo. El servidor aplica estos controles en el checkout. Las sesiones ya emitidas pueden completarse hasta su vencimiento y el local recibe también esos pagos.
+
+**Cancelaciones y devoluciones.** Cancela la comanda desde el panel y confirma la acción. El pedido seguirá marcado como pagado y pendiente de devolución. Abre el pago correspondiente en el Dashboard de Stripe **Test**, comprueba el importe y solicita la devolución total. Mantén activo el listener. La aplicación distingue el estado de la cocina del reembolso y espera la confirmación de Stripe para indicar «Reembolsado». Los historiales de comanda y del pago permiten revisar ambas acciones. [Devoluciones en Stripe](https://docs.stripe.com/refunds).
+
+## Catálogo y condiciones de reparto
+
+Las migraciones están en `migrations/`. `scripts/catalog-seed.mjs` importa los JSON iniciales de la carta y el restaurante. Conserva los 96 productos en sus nueve categorías, el orden, fotos, precios, extras, alérgenos, horarios y barrios. Inicio, carta y checkout leen D1 en cada petición. La ruta `/carta?producto=turkish-specialties-kebab` abre el producto en su categoría, `/carta.pdf` dirige a la carta y `/nosotros` a contacto. También se conservan los antiguos enlaces de GitHub Pages con formato `/?/carta&producto=...`.
+
+Los precios, suplementos, importes de línea y portes se calculan y guardan en céntimos de euro. El servidor comprueba las opciones que admite cada producto, el mínimo, la disponibilidad y el horario de **Europe/Madrid**. Valida la calle, el número, el CP y el barrio declarados. En la misma transacción guarda una copia de los nombres, extras, cantidades, precios y dirección. Un cambio posterior en la carta no modifica la comanda. El intento del carrito y la sesión Stripe tienen claves de idempotencia. La vuelta del navegador solo consulta un estado público mínimo mediante una referencia aleatoria. El webhook verifica el cuerpo original y contrasta el importe, la divisa, la referencia y el estado con la sesión consultada en Stripe.
+
+**Datos por confirmar con el dueño.** El catálogo trae los nombres Rivas Centro, Covibar, La Luna y Pablo Iglesias, pero no su callejero de reparto. Cada zona tiene una única vía ficticia `Calle de Prueba <barrio>` con CP 28523. El mínimo provisional es **12,00 €** antes de portes y la tarifa es **2,50 €** en las cuatro zonas. El horario provisional de reparto coincide con el de apertura del local y el lunes está cerrado. Antes de aceptar pedidos reales hay que acordar la cobertura por calle, números y CP, portes y mínimos por zona, horario de cocina y última admisión, festivos y procedimiento de devolución.
+
+## Compilación y pruebas
+
+```sh
 npm run lint
+npm run typecheck
 npm test
-npm run build
 npm run test:e2e
-```
-
-Las pruebas unitarias verifican la carta, precios, alérgenos y referencias. Las
-pruebas de navegador comprueban inicio, contacto, las nueve categorías, fotos,
-enlaces de productos y redirecciones en escritorio y móvil. Para preparar
-Chromium la primera vez: `npx playwright install chromium`.
-
-Las pruebas de navegador compilan y guardan sus diagnósticos en la carpeta
-temporal del sistema, fuera del proyecto. `dist/` se genera con `npm run build`
-cuando necesitas preparar los archivos para publicarlos.
-
-## GitHub Pages
-
-- Cuenta: `MirkovicV2`
-- Repositorio: `https://github.com/MirkovicV2/kebab-creator-delight`
-- Dominio principal: `https://bar-dejavu-kebab.es/`
-
-Los cambios en `main` se publican con GitHub Actions. En Settings > Pages,
-la fuente debe ser **GitHub Actions** y el dominio personalizado debe ser
-`bar-dejavu-kebab.es`.
-
-Desde IntelliJ: trabaja en `main`, crea el commit y haz Push a `origin/main`
-en la cuenta `MirkovicV2`. GitHub Actions publica la web automáticamente.
-
-Comprobaciones locales: `npm ci`, `npm run build` y `npm test`.
-
-El dominio se administra en IONOS. El registro CNAME de `www` debe apuntar
-a `mirkovicv2.github.io`. Los cuatro registros A del dominio principal
-deben apuntar a las direcciones de GitHub Pages.
-
-## Despliegue en IONOS
-
-El proyecto ya queda preparado para hosting estático con rutas SPA:
-
-- `public/.htaccess`: fallback para IONOS Linux/Apache.
-- `public/web.config`: fallback para IONOS Windows/IIS.
-- `public/404.html`: compatibilidad adicional con GitHub Pages.
-
-Al hacer `npm run build`, esos archivos se copian automáticamente a `dist/`.
-
-### Dominio principal
-
-```bash
-npm ci
 npm run build
+npm run build:worker
+npm run preview
 ```
 
-Sube el contenido de `dist/` al directorio asociado al dominio en IONOS.
+La preview usa Wrangler y D1 local en [localhost:8787](http://localhost:8787). Si ese puerto está ocupado, usa `npm run preview -- --port 8793` y ajusta `APP_ORIGIN` y el destino del listener. Con OpenNext en Windows puedes ejecutar el build y la preview en WSL. Copia los archivos de esta rama a una carpeta del sistema de archivos de Ubuntu, instala allí con `npm ci` y repite `db:migrate`, `db:seed` y `staff:create`. Esa copia tiene su propia D1. No copies `node_modules` entre Windows y Linux. [Configuración de OpenNext para Workers](https://opennext.js.org/cloudflare/get-started).
 
-### Subcarpeta
+Para Playwright instala Chromium la primera vez con `npx playwright install chromium`. Las pruebas crean sus propias D1 temporales. Las de navegador arrancan Next en el puerto **4175** y un doble del proveedor de pagos en **4186**, ambos en loopback. Ejercitan el cliente, un webhook firmado, el acceso del personal y la gestión desde la tablet. Las pruebas de integración cierran y abren D1 para comprobar la persistencia. El pago alojado en el sandbox de Stripe se verifica con la CLI y las credenciales de la sección anterior.
 
-Si la web no va en la raiz del dominio y se sirve, por ejemplo, desde `/dejavu/`, genera el build asi:
+La rama es local. El workflow de GitHub Pages pertenece a la versión estática publicada desde `main`. La aplicación dinámica requiere el runtime de Workers para un eventual despliegue. Esta fase se ejecuta en localhost y utiliza una base local.
 
-```bash
-npm run build -- --base=/dejavu/
-```
+## Verificación de esta entrega
 
-Luego sube el contenido de `dist/` a esa carpeta y accede usando esa misma ruta.
+Con Node 22.24.0 pasaron 37 pruebas de Vitest y siete de Playwright, además de ESLint y la comprobación de TypeScript. El recorrido de navegador comprobó un pedido de 17,90 €, la vuelta anterior al webhook, la entrega de dos notificaciones firmadas para la misma sesión, un solo aviso sonoro después de recargar y los cuatro pasos de la comanda. Un nuevo proceso de Next recuperó el mismo pedido pagado y entregado desde D1. Next compiló en Windows y en WSL. OpenNext generó el Worker en WSL. El Worker sirvió la carta y permitió iniciar y cerrar sesión en el panel.
 
-### IONOS Deploy Now
-
-Si prefieres conectarlo a GitHub:
-
-- Build command: `npm ci && npm run build`
-- Output directory: `dist`
-
-### Notas
-
-- En IONOS Linux, las rutas tipo `/carta` o `/contacto` quedan resueltas por `.htaccess`.
-- En IONOS Windows, `web.config` solo se aplica si la carpeta esta marcada como aplicacion en el panel de IONOS.
-- Si el dominio apunta directamente a la carpeta del proyecto publicado, no hace falta tocar nada mas.
+La comprobación automatizada empleó un proveedor de pago local de ensayo. El recorrido con la página alojada en el sandbox de Stripe queda pendiente de configurar las credenciales de ese sandbox y el secreto del listener.
