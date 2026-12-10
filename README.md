@@ -34,6 +34,8 @@ Ejecuta `npm run demo:local` desde la carpeta del proyecto. Deja esa terminal ab
 3. Usa el barrio **Rivas Centro**, **Calle de Prueba Rivas Centro**, número **1**, CP **28523** y un teléfono de ejemplo como **600000001**. Pulsa **Pagar** y, en la pantalla local, **Confirmar pago de ensayo**. También puedes cancelar para volver al carrito y retomar el intento.
 4. Comprueba el número de pedido en ambas pestañas. En el panel pulsa **Aceptar**, **En preparación**, **En reparto** y **Entregado**. El pedido finalizado pasa a **Historial**.
 
+En cada comanda, **Ver pago de ensayo local** abre el comprobante con el número y el importe. Estos ensayos se guardan exclusivamente en la D1 de tu PC, incluso si después te registras en Stripe.
+
 Para parar pulsa `Ctrl+C`. Al repetir `npm run demo:local` se conservan los pedidos en la D1 de `.local/ensayo/`. Esa carpeta también contiene el acceso del personal y queda excluida de Git. La aplicación normal del puerto 3000 utiliza su propia base. El ensayo usa los puertos locales 4195, 4175 y 4186. Detén el ensayo antes de ejecutar Playwright, que reutiliza los dos últimos.
 
 ## Probar el cobro con Stripe

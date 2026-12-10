@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, message } from "./client";
+import PaymentReceipt, { isLocalPayment } from "./PaymentReceipt";
 import { money, nextStage, stageLabels, type Board, type Ticket } from "./types";
 
 const actionLabels = {
@@ -216,11 +217,15 @@ export default function Kitchen({ initial }: { initial: Board }) {
                 </div>
                 <p className="ticket-stage">
                   {stageLabels[o.stage]} ·{" "}
-                  {o.payment === "refunded"
-                    ? "Reembolsado"
-                    : o.stage === "cancelled"
-                      ? "Pagado · devolución pendiente"
-                      : "Pagado"}
+                  {isLocalPayment(o.paymentIntent)
+                    ? o.payment === "refunded"
+                      ? "Reembolso simulado"
+                      : "Pago de ensayo local"
+                    : o.payment === "refunded"
+                      ? "Reembolsado"
+                      : o.stage === "cancelled"
+                        ? "Pagado · devolución pendiente"
+                        : "Pagado"}
                 </p>
                 <ul>
                   {o.lines.map((l, i) => (
@@ -252,18 +257,7 @@ export default function Kitchen({ initial }: { initial: Board }) {
                     {o.phone}
                   </a>
                 </p>
-                {o.paymentIntent && (
-                  <a
-                    className="text-action justify-self-start"
-                    href={
-                      "https://dashboard.stripe.com/test/payments/" + encodeURIComponent(o.paymentIntent)
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Ver pago en Stripe Test
-                  </a>
-                )}
+                <PaymentReceipt order={o} />
                 {o.stage in nextStage && (
                   <div className="action-row">
                     {o.payment === "paid" && (
@@ -284,7 +278,11 @@ export default function Kitchen({ initial }: { initial: Board }) {
                     )}
                     {cancel === o.number ? (
                       <div>
-                        <p>La devolución se tramita en Stripe Test.</p>
+                        <p>
+                          {isLocalPayment(o.paymentIntent)
+                            ? "Se cancelará esta comanda de ensayo."
+                            : "La devolución se tramita en Stripe Test."}
+                        </p>
                         <button
                           className="outline-action"
                           disabled={busy}

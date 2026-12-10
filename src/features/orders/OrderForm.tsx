@@ -119,8 +119,15 @@ function Configurator({ product, onAdd }: { product: MenuProduct; onAdd: (line: 
     </div>
   );
 }
-export default function OrderForm({ requested }: { requested: string }) {
+export default function OrderForm({
+  requested,
+  localSimulation,
+}: {
+  requested: string;
+  localSimulation: boolean;
+}) {
   const catalog = useCatalog();
+  const paymentProvider = localSimulation ? "el simulador local" : "Stripe Test";
   const first =
     catalog.products.find((p) => p.id === requested) ??
     catalog.products.find((p) => p.categoryId === "turkish-specialties") ??
@@ -211,7 +218,8 @@ export default function OrderForm({ requested }: { requested: string }) {
           <p className="editorial-kicker">DejaVu · Reparto</p>
           <h1>Pedido a domicilio</h1>
           <p>
-            Pago de prueba con tarjeta. Las direcciones y tarifas de reparto de esta versión son de prueba.
+            {localSimulation ? "El pago se simula en este equipo." : "Pago de prueba con tarjeta."} Las
+            direcciones y tarifas de reparto de esta versión son de prueba.
           </p>
           <Link href="/carta" className="underline">
             Ver la carta y los alérgenos
@@ -424,7 +432,9 @@ export default function OrderForm({ requested }: { requested: string }) {
                     subtotal < (zone?.minimumCents ?? 0)
                   }
                 >
-                  {busy ? "Abriendo Stripe…" : "Pagar " + money(total) + " en Stripe Test"}
+                  {busy
+                    ? "Abriendo " + paymentProvider + "…"
+                    : "Pagar " + money(total) + " en " + paymentProvider}
                 </button>
                 {error && (
                   <p role="alert" className="notice">

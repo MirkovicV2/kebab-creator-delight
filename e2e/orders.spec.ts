@@ -14,6 +14,7 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   await page.goto("/gestion");
   await expect(page).toHaveURL(/\/gestion\/acceso$/);
   await page.goto("/pedido-online?producto=turkish-specialties-kebab");
+  await expect(page.getByText(/El pago se simula en este equipo/)).toBeVisible();
   await page.getByLabel("Extra de pan", { exact: false }).check();
   await page.getByLabel("Unidades").fill("2");
   await page.getByRole("button", { name: /^Añadir/ }).click();
@@ -25,21 +26,23 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   await page.getByLabel("Calle", { exact: true }).fill("Calle exterior");
   await page.getByLabel("Número", { exact: true }).fill("7");
   await page.getByLabel("Código postal").fill("28523");
-  await page.getByRole("button", { name: /^Pagar/ }).click();
+  const payButton = page.getByRole("button", { name: /^Pagar 17,90.*en el simulador local$/ });
+  await payButton.click();
   await expect(page.locator("main").getByRole("alert")).toContainText("fuera de la zona");
   await page.getByLabel("Calle", { exact: true }).fill("Calle de Prueba Rivas Centro");
   await page.route("https://checkout.stripe.com/**", (r) =>
     r.fulfill({ contentType: "text/html", body: "<main>Proveedor de ensayo</main>" }),
   );
-  await page.getByRole("button", { name: /^Pagar/ }).click();
+  await payButton.click();
   await expect(page).toHaveURL(/^https:\/\/checkout.stripe.com\/c\/pay\/cs_test_/);
   const sessionId = page.url().split("/").pop()!;
   const session = await (await request.get(fixture + "/session/" + sessionId, { headers: auth })).json();
   expect(session.amount_total).toBe(1790);
   await page.goto(session.cancel_url);
-  await expect(page.getByRole("heading", { name: "Has vuelto de Stripe" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Has vuelto del simulador" })).toBeVisible();
   await page.goto(session.success_url);
   await expect(page.getByRole("heading", { name: "Confirmando pago" })).toBeVisible();
+  await expect(page.getByText("Esperamos la confirmación del simulador local.")).toBeVisible();
   const tablet = await browser.newContext({
     viewport: { width: 1024, height: 768 },
     baseURL: "http://127.0.0.1:4175",
@@ -88,13 +91,19 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     await expect(staff.getByText("No hay comandas en curso.")).toBeVisible();
     for (let i = 0; i < 2; i++)
       expect((await request.post(fixture + "/confirm/" + sessionId, { headers: auth })).status()).toBe(200);
-    await expect(page.getByText(/Pago de prueba confirmado.*Pendiente de aceptación/)).toBeVisible();
+    await expect(page.getByText(/Pago de ensayo local confirmado.*Pendiente de aceptación/)).toBeVisible();
     const ticket = staff.locator(".ticket");
     await expect(ticket).toHaveCount(1);
     await expect(ticket).toContainText("Cliente Navegador");
     await expect(ticket).toContainText("Extra de pan");
     await expect(ticket).toContainText("17,90");
     await expect(ticket).toContainText("600222333");
+    const receipt = ticket.locator("details").filter({ hasText: "Ver pago de ensayo local" });
+    await expect(ticket.locator('a[href^="https://dashboard.stripe.com/"]')).toHaveCount(0);
+    await receipt.locator("summary").click();
+    await expect(receipt).toHaveJSProperty("open", true);
+    await expect(receipt).toContainText("17,90");
+    await expect(receipt).toContainText(/Pedido #\d+/);
     const soundReceipts = () => staff.evaluate(() => localStorage.getItem("dejavu.kitchen.notified.v1"));
     await expect.poll(soundReceipts).toMatch(/^\[\d+\]$/);
     const receipts = await soundReceipts();
@@ -110,7 +119,7 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     await staff.reload();
     await staff.getByRole("button", { name: "Historial" }).click();
     await expect(ticket).toContainText("Entregado");
-    await expect(page.getByText(/Pago de prueba confirmado.*Entregado/)).toBeVisible();
+    await expect(page.getByText(/Pago de ensayo local confirmado.*Entregado/)).toBeVisible();
     const publicResponse = await (await request.get("/api/pedidos/" + session.client_reference_id)).json();
     expect(Object.keys(publicResponse).sort()).toEqual(["number", "payment", "stage"]);
     await staff.getByRole("button", { name: "Cerrar sesión" }).click();

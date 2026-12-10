@@ -8,5 +8,12 @@ export default async function Page({
   params: Promise<{ ref: string }>;
   searchParams: Promise<{ cancelado?: string }>;
 }) {
-  return <Result reference={(await params).ref} cancelled={(await searchParams).cancelado === "1"} />;
+  const localSimulation = process.env.NODE_ENV === "development" && !!process.env.DEJAVU_TEST_DB;
+  return (
+    <Result
+      reference={(await params).ref}
+      cancelled={(await searchParams).cancelado === "1"}
+      localSimulation={localSimulation}
+    />
+  );
 }

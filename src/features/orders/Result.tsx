@@ -4,7 +4,15 @@ import { useEffect, useState } from "react";
 import { api, message } from "./client";
 import { stageLabels, type PublicStatus } from "./types";
 import { cartKey, attemptKey } from "./OrderForm";
-export default function Result({ reference, cancelled }: { reference: string; cancelled: boolean }) {
+export default function Result({
+  reference,
+  cancelled,
+  localSimulation,
+}: {
+  reference: string;
+  cancelled: boolean;
+  localSimulation: boolean;
+}) {
   const [data, setData] = useState<PublicStatus | null>(null),
     [error, setError] = useState(""),
     [missing, setMissing] = useState(false);
@@ -45,33 +53,38 @@ export default function Result({ reference, cancelled }: { reference: string; ca
   }, [reference]);
   const paid = data?.payment === "paid",
     refunded = data?.payment === "refunded";
-  const heading = missing
-    ? "Pedido no encontrado"
-    : paid || refunded
-      ? "Pedido #" + data.number
-      : data?.payment === "expired"
-        ? "Pago caducado"
-        : cancelled
-          ? "Has vuelto de Stripe"
-          : "Confirmando pago";
+  let heading = "Confirmando pago";
+  let description = localSimulation
+    ? "Esperamos la confirmación del simulador local."
+    : "Esperamos la confirmación de Stripe.";
+  if (missing) {
+    heading = "Pedido no encontrado";
+    description = "Comprueba el enlace del pedido.";
+  } else if (paid || refunded) {
+    heading = "Pedido #" + data.number;
+    if (refunded) {
+      description = localSimulation
+        ? "Reembolso de ensayo local confirmado."
+        : "Reembolso confirmado por Stripe Test.";
+    } else {
+      const confirmation = localSimulation
+        ? "Pago de ensayo local confirmado."
+        : "Pago de prueba confirmado.";
+      description = confirmation + " " + stageLabels[data.stage!] + ".";
+    }
+  } else if (data?.payment === "expired") {
+    heading = "Pago caducado";
+    description = "Puedes iniciar un nuevo pedido.";
+  } else if (cancelled) {
+    heading = localSimulation ? "Has vuelto del simulador" : "Has vuelto de Stripe";
+    description = "El pago está sin confirmar. Puedes volver al carrito para retomarlo.";
+  }
   return (
     <main className="service-shell">
       <section className="service-panel mx-auto max-w-lg" aria-live="polite">
         <p className="editorial-kicker">DejaVu · Estado del pedido</p>
         <h1>{heading}</h1>
-        <p>
-          {missing
-            ? "Comprueba el enlace del pedido."
-            : refunded
-              ? "Reembolso confirmado por Stripe Test."
-              : paid
-                ? "Pago de prueba confirmado. " + stageLabels[data.stage!] + "."
-                : data?.payment === "expired"
-                  ? "Puedes iniciar un nuevo pedido."
-                  : cancelled
-                    ? "El pago está sin confirmar. Puedes volver al carrito para retomarlo."
-                    : "Esperamos la confirmación de Stripe."}
-        </p>
+        <p>{description}</p>
         {error && <p role="alert">{error}</p>}
         <Link className="order-link mt-5" href={paid || refunded ? "/" : "/pedido-online"}>
           {paid || refunded ? "Volver al inicio" : "Volver al carrito"}
