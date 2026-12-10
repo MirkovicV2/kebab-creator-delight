@@ -160,6 +160,9 @@ export default function Result({
         </div>
         <h1>{heading}</h1>
         {description && <p>{description}</p>}
+        {data?.etaAt && <p className="font-semibold">Entrega estimada · <time dateTime={new Date(data.etaAt).toISOString()}>
+          {new Intl.DateTimeFormat("es-ES", { timeZone: "Europe/Madrid", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(data.etaAt)}
+        </time></p>}
       </header>
       <CheckerDivider />
       <div className="service-panel">

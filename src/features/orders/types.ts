@@ -44,11 +44,14 @@ export const stageLabels: Record<Stage, string> = {
 };
 export type Payment = "pending" | "paid" | "expired" | "refunded";
 export interface PublicStatus {
+  etaAt?: number;
   payment: Payment;
   stage?: Stage;
   number?: number;
 }
 export interface Ticket {
+  paidAt: number | null;
+  etaAt: number | null;
   number: number;
   created: number;
   name: string;

@@ -311,13 +311,22 @@ describe("delivery and Stripe Test", () => {
     await expect(
       change(db, { type: "stage", number: t.number, from: "waiting", to: "delivered" }, "tablet"),
     ).rejects.toThrow();
+    const accept = { type: "stage", number: t.number, from: "waiting", to: "accepted" };
+    await expect(change(db, { ...accept, etaMinutes: 5 }, "tablet")).rejects.toThrow();
+    const before = Date.now();
+    await change(db, { ...accept, etaMinutes: 30 }, "tablet");
+    const eta = (await publicStatus(db, a.ref)).etaAt!;
+    expect(eta).toBeGreaterThanOrEqual(before + 30 * 60000);
+    expect(eta).toBeLessThanOrEqual(Date.now() + 30 * 60000);
+    await expect(change(db, { ...accept, etaMinutes: 60 }, "tablet")).rejects.toThrow();
+    expect((await board(db)).orders.find((order) => order.number === t.number)?.etaAt).toBe(eta);
     for (const [from, to] of [
-      ["waiting", "accepted"],
       ["accepted", "preparing"],
       ["preparing", "delivering"],
       ["delivering", "delivered"],
     ]) {
       await change(db, { type: "stage", number: t.number, from, to }, "tablet");
+      expect((await publicStatus(db, a.ref)).etaAt).toBe(to === "delivered" ? undefined : eta);
     }
     await proxy.dispose();
     proxy = await open(path);

@@ -38,7 +38,7 @@ export function lineSnapshot(row: LineRow): LineSnapshot {
     unitCents: row.unit_cents,
   };
 }
-export function sessionMatches(order: Order, session: SessionData) {
+export function sessionMatches(order: Pick<Order, "ref" | "total_cents">, session: SessionData) {
   return (
     session.livemode === false &&
     session.mode === "payment" &&
@@ -184,11 +184,14 @@ export async function startCheckout(
 }
 export async function publicStatus(db: D1Database, ref: string): Promise<PublicStatus> {
   const order = await db
-    .prepare("SELECT number,payment,stage FROM orders WHERE ref=?")
+    .prepare("SELECT number,payment,stage,eta_at AS etaAt FROM orders WHERE ref=?")
     .bind(ref)
-    .first<Order>();
+    .first<Pick<Order, "number" | "payment" | "stage"> & { etaAt: number | null }>();
   if (!order) throw new Problem(404, "Pedido no encontrado.");
-  return order.payment === "paid" || order.payment === "refunded"
-    ? { payment: order.payment, number: order.number, stage: order.stage }
-    : { payment: order.payment };
+  if (order.payment !== "paid" && order.payment !== "refunded") return { payment: order.payment };
+  const status: PublicStatus = { payment: order.payment, number: order.number, stage: order.stage };
+  if (order.payment === "paid" && order.etaAt && ["accepted", "preparing", "delivering"].includes(order.stage)) {
+    status.etaAt = order.etaAt;
+  }
+  return status;
 }

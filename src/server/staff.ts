@@ -71,7 +71,7 @@ export async function board(db: D1Database): Promise<Board> {
     UNION SELECT number FROM (SELECT number FROM orders WHERE payment IN ('paid','refunded') AND stage IN ('delivered','cancelled') ORDER BY number DESC LIMIT 30)`;
   const [orders, lines, settings, products] = await db.batch<Record<string, unknown>>([
     db.prepare(
-      `SELECT number,created,name,phone,address,total_cents,fee_cents,intent AS paymentIntent,stage,payment FROM orders WHERE number IN (${selection}) ORDER BY number DESC`,
+      `SELECT number,created,paid_at AS paidAt,eta_at AS etaAt,name,phone,address,total_cents,fee_cents,intent AS paymentIntent,stage,payment FROM orders WHERE number IN (${selection}) ORDER BY number DESC`,
     ),
     db.prepare(
       `SELECT o.number,l.* FROM orders o JOIN order_lines l ON o.ref=l.order_ref WHERE o.number IN (${selection}) ORDER BY o.number DESC,l.sort`,
@@ -112,6 +112,7 @@ const action = z.discriminatedUnion("type", [
     number: z.number().int().positive(),
     from: z.enum(stages),
     to: z.enum(stages),
+    etaMinutes: z.union([z.literal(30), z.literal(45), z.literal(60)]).optional(),
   }),
 ]);
 export async function change(db: D1Database, raw: unknown, username: string) {
@@ -134,17 +135,21 @@ export async function change(db: D1Database, raw: unknown, username: string) {
   ) {
     throw new Problem(409, "Cambio de estado no permitido.");
   }
+  const accepting = cmd.from === "waiting" && cmd.to === "accepted";
+  if (!accepting && cmd.etaMinutes !== undefined) throw new Problem(400, "El plazo se elige al aceptar la comanda.");
+  const now = Date.now();
+  const eta = accepting ? now + (cmd.etaMinutes ?? 45) * 60000 : null;
   const [update] = await db.batch([
     db
       .prepare(
-        `UPDATE orders SET stage=? WHERE number=? AND stage=? AND (payment='paid' OR (payment='refunded' AND ?='cancelled'))`,
+        `UPDATE orders SET stage=?, eta_at=COALESCE(?,eta_at) WHERE number=? AND stage=? AND (payment='paid' OR (payment='refunded' AND ?='cancelled'))`,
       )
-      .bind(cmd.to, cmd.number, cmd.from, cmd.to),
+      .bind(cmd.to, eta, cmd.number, cmd.from, cmd.to),
     db
       .prepare(
         `INSERT INTO order_history(order_ref,stage,actor,changed) SELECT ref,?,?,? FROM orders WHERE number=? AND changes()=1`,
       )
-      .bind(cmd.to, username, Date.now(), cmd.number),
+      .bind(cmd.to, username, now, cmd.number),
   ]);
   if (!update.meta.changes) throw new Problem(409, "El pedido ha cambiado. Actualiza la comanda.");
 }
