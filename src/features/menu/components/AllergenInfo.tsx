@@ -1,16 +1,16 @@
 import type { ComponentType, SVGProps } from "react";
 import { BadgeAlert, Bean, Donut, Egg, Fish, Flame, Leaf, Milk, Nut, TriangleAlert, Wheat } from "lucide-react";
 
+import { useCatalog } from "@/features/menu/CatalogContext";
 import { Badge } from "@/shared/ui/badge";
-import { allergenDefinitions, type AllergenDefinition, type AllergenId, type MenuAllergen, type MenuProduct } from "@/features/menu/data";
+import { type AllergenId, type MenuAllergen, type MenuProduct } from "@/features/menu/data";
 import { cn } from "@/shared/lib/utils";
 
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
-const allergenDefinitionMap = allergenDefinitions.reduce<Record<AllergenId, AllergenDefinition>>((accumulator, definition) => {
-  accumulator[definition.id] = definition;
-  return accumulator;
-}, {} as Record<AllergenId, AllergenDefinition>);
+function useAllergens() {
+  return Object.fromEntries(useCatalog().allergens.map((definition) => [definition.id, definition]));
+}
 
 const allergenIcons: Record<AllergenId, IconType> = {
   gluten: Wheat,
@@ -25,7 +25,7 @@ const allergenIcons: Record<AllergenId, IconType> = {
 };
 
 function AllergenChip({ allergen }: { allergen: MenuAllergen }) {
-  const definition = allergenDefinitionMap[allergen.id];
+  const definition = useAllergens()[allergen.id];
   const Icon = allergenIcons[allergen.id];
   const prefix = allergen.level === "contains" ? "Contiene" : "Puede contener";
 
@@ -91,6 +91,7 @@ export function ProductAllergenCompactRow({
   className?: string;
   dense?: boolean;
 }) {
+  const allergenDefinitionMap = useAllergens();
   const contains = allergens.filter((allergen) => allergen.level === "contains");
   const visible = contains.slice(0, 4);
   const remaining = contains.length - visible.length;
@@ -143,6 +144,7 @@ export function ProductAllergenSummary({
   className?: string;
   emptyLabel?: string;
 }) {
+  const allergenDefinitionMap = useAllergens();
   const contains = allergens.filter((allergen) => allergen.level === "contains");
   const mayContain = allergens.filter((allergen) => allergen.level === "may-contain");
 

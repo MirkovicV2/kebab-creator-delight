@@ -31,3 +31,16 @@ __new_photos_tmp/
 coverage/
 playwright-report/
 test-results/
+
+.next/
+.open-next/
+.wrangler/
+next-env.d.ts
+*.tsbuildinfo
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
+.local/
+
+.next-e2e/

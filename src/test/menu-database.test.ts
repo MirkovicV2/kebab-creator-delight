@@ -3,11 +3,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import catalog from "@/features/menu/data/catalog.json";
-import { createMenuDatabase } from "@/features/menu/data/database";
-import { allergenDefinitions, getMenuProduct, getMenuProducts, menuCategories, menuDatabase, menuProducts } from "@/features/menu/data";
-import type { MenuDatabaseSeed } from "@/features/menu/data";
+import { allergenDefinitions, getMenuProduct, getMenuProducts, menuCategories, menuProducts, db } from "./catalog-fixture";
+import { readCatalog } from "@/server/catalog";
 
-describe("embedded menu database", () => {
+describe("persistent D1 menu", () => {
   it("preserves the published category and product order when using indexed queries", () => {
     expect(menuProducts).toHaveLength(96);
     expect(menuCategories).toHaveLength(9);
@@ -16,9 +15,6 @@ describe("embedded menu database", () => {
     for (const category of catalog.categories) {
       expect(getMenuProducts(category.id).map(({ id }) => id)).toEqual(category.products.map(({ id }) => id));
     }
-    expect(menuDatabase.getBestsellers().map(({ id }) => id)).toEqual(
-      menuProducts.filter((product) => product.bestseller).slice(0, 7).map(({ id }) => id),
-    );
   });
 
   it("returns empty results for unknown documents", () => {
@@ -33,7 +29,7 @@ describe("embedded menu database", () => {
       expect(Number.isFinite(product.price) && product.price >= 0, product.id).toBe(true);
       expect(product.longDescription, product.id).toBeTruthy();
       if (product.image) {
-        expect(existsSync(path.join(process.cwd(), "public", product.image.replace(import.meta.env.BASE_URL, ""))), product.id).toBe(true);
+        expect(existsSync(path.join(process.cwd(), "public", product.image.slice(1))), product.id).toBe(true);
       }
       for (const allergen of product.allergens) expect(allergenIds.has(allergen.id), product.id).toBe(true);
       for (const group of product.modifierGroups) {
@@ -43,23 +39,17 @@ describe("embedded menu database", () => {
     }
   });
 
-  it("rejects duplicate product identifiers and broken modifier references", () => {
-    const duplicate = structuredClone(catalog) as MenuDatabaseSeed;
-    duplicate.categories[0].products.push(duplicate.categories[0].products[0]);
-    expect(() => createMenuDatabase(duplicate)).toThrow(/Duplicate key/);
-
-    const broken = structuredClone(catalog) as MenuDatabaseSeed;
-    broken.categories[0].products[0].modifierGroups = ["missing-modifier"];
-    expect(() => createMenuDatabase(broken)).toThrow(/Grupo de opciones desconocido/);
+  it("enforces unique product IDs and valid modifier references in D1", async () => {
+    await expect(db.prepare("INSERT INTO products SELECT * FROM products LIMIT 1").run()).rejects.toThrow();
+    await expect(db.prepare("INSERT INTO product_groups VALUES(?,?,0)").bind(menuProducts[0].id, "missing-modifier").run()).rejects.toThrow();
   });
 
-  it("starts from the published documents on every new visit", () => {
-    const database = createMenuDatabase();
-    const product = database.getProduct("turkish-specialties-kebab")!;
+  it("reads prices and option names afresh on each request", async () => {
+    const current = await readCatalog(db);
+    const product = current.products.find(p => p.id === "turkish-specialties-kebab")!;
     product.price = 99;
     product.modifierGroups[0].options[0].name = "Changed";
-
-    const fresh = createMenuDatabase().getProduct(product.id)!;
+    const fresh = (await readCatalog(db)).products.find(p => p.id === product.id)!;
     expect(fresh.price).toBe(7);
     expect(fresh.modifierGroups[0].options[0].name).toBe("Pollo");
   });

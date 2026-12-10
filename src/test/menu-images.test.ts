@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { menuProducts } from "@/features/menu/data";
+import { menuProducts } from "./catalog-fixture";
 
 function getProduct(productId: string) {
   const product = menuProducts.find((entry) => entry.id === productId);

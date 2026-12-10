@@ -1,4 +1,4 @@
-const withBase = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+const withBase = (path: string) => `/${path.replace(/^\//, "")}`;
 
 export const venueGalleryImages = [
   {

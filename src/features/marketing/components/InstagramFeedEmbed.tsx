@@ -41,7 +41,6 @@ export function InstagramFeedEmbed({ widgetUrl, profileUrl, iframeClassName, fal
       title="Publicaciones de Instagram de DejaVu Kebab"
       src={url}
       scrolling="no"
-      allowTransparency
       className={cn("lightwidget-widget min-h-[420px] w-full overflow-hidden border-0", iframeClassName)}
     />
   );

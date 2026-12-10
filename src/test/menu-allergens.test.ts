@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { menuProducts, type AllergenId } from "@/features/menu/data";
+import type { AllergenId } from "@/features/menu/data";
+import { menuProducts } from "./catalog-fixture";
 
 const smoothieIds = [
   "tropical-heaven",

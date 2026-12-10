@@ -1,0 +1,14 @@
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { D1Database } from "@cloudflare/workers-types";
+
+export interface Bindings {
+  DB: D1Database;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  APP_ORIGIN?: string;
+}
+
+export async function bindings(): Promise<Bindings> {
+  const { env } = await getCloudflareContext({ async: true });
+  return env as unknown as Bindings;
+}

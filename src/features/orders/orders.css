@@ -1,0 +1,169 @@
+.service-shell {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  color: hsl(var(--foreground));
+}
+.service-title {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  padding: clamp(1.3rem, 4vw, 3rem);
+  margin-bottom: 1.35rem;
+}
+.service-shell h1 {
+  font-size: clamp(2.8rem, 8vw, 5.5rem);
+  line-height: 0.98;
+  margin: 0.5rem 0 1rem;
+}
+.service-shell h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+  margin-bottom: 0.6rem;
+}
+.service-shell h3 {
+  font-size: 1.6rem;
+  line-height: 1.05;
+}
+.service-columns,
+.ticket-grid {
+  display: grid;
+  gap: 1.2rem;
+  align-items: start;
+}
+@media (min-width: 800px) {
+  .service-columns {
+    grid-template-columns: 1.12fr 0.88fr;
+  }
+  .ticket-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.service-panel {
+  background: #fff;
+  border: 1px solid hsl(var(--border));
+  padding: clamp(1rem, 3vw, 2rem);
+  min-width: 0;
+}
+.service-form {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+.service-form label,
+.quantity {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+}
+.service-form input,
+.service-form select,
+.quantity input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem 0.65rem;
+  background: white;
+  border: 1px solid #849c97;
+  color: hsl(var(--foreground));
+  font-weight: 400;
+}
+.quantity input {
+  max-width: 5rem;
+}
+.option-set {
+  border-top: 1px solid hsl(var(--border));
+  padding: 0.4rem 0;
+}
+.option-set legend {
+  font-weight: 700;
+  padding-right: 0.8rem;
+}
+.choice,
+.split,
+.action-row,
+.stock-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.choice {
+  min-height: 42px;
+}
+.choice input {
+  width: 18px;
+  height: 18px;
+  accent-color: hsl(var(--primary));
+}
+.choice small {
+  margin-left: auto;
+}
+.action-row {
+  flex-wrap: wrap;
+}
+.split,
+.stock-row {
+  justify-content: space-between;
+}
+.solid-action,
+.outline-action,
+.order-link,
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.55rem 1rem;
+  font-weight: 700;
+}
+.solid-action,
+.order-link {
+  background: hsl(var(--primary));
+  color: white;
+}
+.outline-action {
+  background: white;
+  color: hsl(var(--primary));
+  border: 1px solid currentColor;
+}
+.text-action {
+  text-decoration: underline;
+}
+.service-shell button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.order-link {
+  width: 100%;
+}
+.cart-line,
+.stock-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.total {
+  font-size: 1.35rem;
+}
+.notice {
+  background: #fff1cf;
+  color: #513510;
+  border-left: 4px solid #bf8524;
+  padding: 0.8rem 1rem;
+}
+.ticket {
+  display: grid;
+  gap: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.ticket.waiting {
+  border-left: 6px solid #bf8524;
+}
+.ticket-stage {
+  font-weight: bold;
+}
+.service-title .text-action {
+  color: inherit;
+}
+.service-form summary {
+  cursor: pointer;
+  text-decoration: underline;
+}

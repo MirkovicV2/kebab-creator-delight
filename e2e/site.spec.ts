@@ -27,7 +27,7 @@ test("loads the home and contact pages with the restaurant data", async ({ page 
   expect(errors).toEqual([]);
 });
 
-test("loads every category from the embedded database and opens product photos", async ({ page }) => {
+test("loads every category from D1 and opens product photos", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/carta");
@@ -38,7 +38,8 @@ test("loads every category from the embedded database and opens product photos",
     ["Combinados", 1], ["Menus", 17], ["Postres", 16], ["Zumit", 12], ["Bebidas", 13],
   ] as const;
   for (const [label, count] of categories) {
-    await page.getByRole("button").filter({ has: page.getByText(label, { exact: true }) }).filter({ visible: true }).click();
+    const controls = test.info().project.name === "desktop" ? page.locator("aside") : page.locator('[aria-label="Categorias de la carta"]').first();
+    await controls.getByRole("button").filter({ has: page.getByText(label, { exact: true }) }).click();
     await expect(page.locator("#products-grid [id^='product-']")).toHaveCount(count);
   }
 
@@ -57,10 +58,13 @@ test("loads every category from the embedded database and opens product photos",
 });
 
 test("preserves old links and the missing-page fallback", async ({ page }) => {
-  for (const [from, to] of [["/carta.pdf", "/carta"], ["/pedido-online", "/carta"], ["/nosotros", "/contacto"]]) {
+  for (const [from, to] of [["/carta.pdf", "/carta"], ["/nosotros", "/contacto"]]) {
     await page.goto(from);
     await expect(page).toHaveURL(new RegExp(`${to}$`));
   }
+  await page.goto("/?/carta&producto=turkish-specialties-kebab");
+  await expect(page).toHaveURL(/\/carta\?producto=turkish-specialties-kebab$/);
+  await expect(page.locator("#product-turkish-specialties-kebab")).toBeVisible();
   await page.goto("/pagina-inexistente");
   await expect(page.getByRole("heading", { name: "Esa pagina no existe." })).toBeVisible();
   await page.getByRole("link", { name: "Volver al inicio" }).click();

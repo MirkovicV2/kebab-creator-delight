@@ -45,5 +45,5 @@ const imagePaths = {
 };
 
 export const menuImageMap = Object.fromEntries(
-  Object.entries(imagePaths).map(([key, path]) => [key, `${import.meta.env.BASE_URL}images/${path}`]),
+  Object.entries(imagePaths).map(([key, path]) => [key, `/images/${path}`]),
 ) as Record<keyof typeof imagePaths, string>;

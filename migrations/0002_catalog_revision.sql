@@ -1,0 +1,25 @@
+-- Reject a stale quote if the kitchen changes availability or rates before the order is inserted.
+CREATE TRIGGER revision_categories_insert AFTER INSERT ON categories BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_categories_update AFTER UPDATE ON categories BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_categories_delete AFTER DELETE ON categories BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_products_insert AFTER INSERT ON products BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_products_update AFTER UPDATE ON products BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_products_delete AFTER DELETE ON products BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_modifier_groups_insert AFTER INSERT ON modifier_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_modifier_groups_update AFTER UPDATE ON modifier_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_modifier_groups_delete AFTER DELETE ON modifier_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_product_groups_insert AFTER INSERT ON product_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_product_groups_update AFTER UPDATE ON product_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_product_groups_delete AFTER DELETE ON product_groups BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_options_insert AFTER INSERT ON options BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_options_update AFTER UPDATE ON options BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_options_delete AFTER DELETE ON options BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_opening_hours_insert AFTER INSERT ON opening_hours BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_opening_hours_update AFTER UPDATE ON opening_hours BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_opening_hours_delete AFTER DELETE ON opening_hours BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_zones_insert AFTER INSERT ON zones BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_zones_update AFTER UPDATE ON zones BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_zones_delete AFTER DELETE ON zones BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_restaurant_insert AFTER INSERT ON restaurant BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_restaurant_update AFTER UPDATE ON restaurant BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;
+CREATE TRIGGER revision_restaurant_delete AFTER DELETE ON restaurant BEGIN UPDATE catalog_revision SET revision=revision+1 WHERE id=1; END;

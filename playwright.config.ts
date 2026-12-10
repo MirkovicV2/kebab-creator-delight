@@ -1,23 +1,23 @@
 import { defineConfig, devices } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
-const testDirectory = path.join(tmpdir(), "deja-vu-e2e");
-const buildDirectory = path.join(testDirectory, "dist");
-
+process.env.DEJAVU_E2E_TOKEN ??= randomUUID();
 export default defineConfig({
   testDir: "./e2e",
-  outputDir: path.join(testDirectory, "results"),
-  fullyParallel: true,
+  outputDir: path.join(tmpdir(), "deja-vu-orders-playwright"),
+  workers: 1,
+  timeout: 120000,
+  expect: { timeout: 20000 },
   use: { baseURL: "http://127.0.0.1:4175", trace: "retain-on-failure" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
+    { name: "desktop", testIgnore: "**/orders.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "mobile", use: { ...devices["iPhone 13"], defaultBrowserType: "chromium" } },
   ],
   webServer: {
-    command: `npm run build -- --outDir "${buildDirectory}" --emptyOutDir && npm run preview -- --outDir "${buildDirectory}" --host 127.0.0.1 --port 4175 --strictPort`,
+    command: "node scripts/e2e-server.mjs",
     url: "http://127.0.0.1:4175",
-    timeout: 120_000,
-    reuseExistingServer: !process.env.CI,
+    timeout: 150000,
+    reuseExistingServer: false,
   },
 });

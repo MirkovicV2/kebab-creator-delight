@@ -1,11 +1,14 @@
-import { Link } from "react-router-dom";
+"use client";
+import Link from "next/link";
 import { Instagram } from "lucide-react";
 
 import BrandLogo from "@/features/layout/components/BrandLogo";
 import CheckerDivider from "@/features/layout/components/CheckerDivider";
-import { menuProducts, restaurantInfo, restaurantPhones } from "@/features/menu/data";
+import { useContact, useCatalog } from "@/features/menu/CatalogContext";
 
 const Footer = () => {
+  const { restaurantInfo, restaurantPhones } = useContact();
+  const { products: menuProducts } = useCatalog();
   const currentYear = new Date().getFullYear();
   const instagramUrl = restaurantInfo.instagramProfileUrl;
 
@@ -22,13 +25,13 @@ const Footer = () => {
           </div>
 
           <div className="space-y-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-black/72">
-            <Link to={{ pathname: "/", hash: "#manifiesto" }} className="block hover:text-black">
+            <Link href="/#manifiesto" className="block hover:text-black">
               Nosotros
             </Link>
-            <Link to="/carta" className="block hover:text-black">
+            <Link href="/carta" className="block hover:text-black">
               Carta
             </Link>
-            <Link to="/contacto" className="block hover:text-black">
+            <Link href="/contacto" className="block hover:text-black">
               Contacto
             </Link>
             {instagramUrl ? (

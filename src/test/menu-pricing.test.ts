@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getMenuProducts, menuProducts } from "@/features/menu/data";
+import { getMenuProducts, menuProducts } from "./catalog-fixture";
 import { calculateSelectionPrice, getDefaultSelections } from "@/features/menu/lib/menu";
 
 function getProduct(productId: string) {

@@ -1,36 +1,40 @@
+"use client";
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Instagram, Menu, Phone, X } from "lucide-react";
 
 import BrandLogo from "@/features/layout/components/BrandLogo";
 import CheckerDivider from "@/features/layout/components/CheckerDivider";
-import { primaryRestaurantPhone, restaurantInfo } from "@/features/menu/data";
+import { useContact } from "@/features/menu/CatalogContext";
 import { cn } from "@/shared/lib/utils";
 
 const navigationItems = [
   { to: { pathname: "/", hash: "#manifiesto" }, label: "Nosotros" },
   { to: "/carta", label: "Carta" },
+  { to: "/pedido-online", label: "Pedir" },
   { to: "/contacto", label: "Contacto" },
 ] as const;
 
 const Navbar = () => {
   const [open, setOpen] = useState(false);
-  const location = useLocation();
+  const pathname = usePathname();
+  const { primaryRestaurantPhone, restaurantInfo } = useContact();
   const instagramUrl = restaurantInfo.instagramProfileUrl;
 
   const isActive = (item: (typeof navigationItems)[number]) => {
     if (typeof item.to === "string") {
-      return location.pathname === item.to;
+      return pathname === item.to;
     }
 
-    return location.pathname === item.to.pathname && location.hash === item.to.hash;
+    return pathname === item.to.pathname && typeof window !== "undefined" && window.location.hash === item.to.hash;
   };
 
   return (
     <header className="border-b border-black/10 bg-background">
       <div className="mx-auto max-w-7xl px-5 pb-4 pt-5 sm:px-6 lg:px-8">
         <div className="grid gap-4 md:grid-cols-[auto_1fr_auto] md:items-start">
-          <Link to="/" onClick={() => setOpen(false)} className="w-fit">
+          <Link href="/" onClick={() => setOpen(false)} className="w-fit">
             <BrandLogo size="sm" />
           </Link>
 
@@ -45,7 +49,7 @@ const Navbar = () => {
               {navigationItems.map((item) => (
                 <Link
                   key={item.label}
-                  to={item.to}
+                  href={item.to}
                   className={cn(
                     "font-display text-[1.65rem] uppercase leading-none text-black/60 transition-colors hover:text-black",
                     isActive(item) ? "text-black" : "",
@@ -98,7 +102,7 @@ const Navbar = () => {
               {navigationItems.map((item) => (
                 <Link
                   key={item.label}
-                  to={item.to}
+                  href={item.to}
                   onClick={() => setOpen(false)}
                   className={cn(
                     "border border-black/10 px-4 py-3 font-display text-[1.8rem] uppercase leading-none text-black/80",

@@ -1,0 +1,122 @@
+import { test, expect } from "@playwright/test";
+const fixture = "http://127.0.0.1:4186";
+const secret = process.env.DEJAVU_E2E_TOKEN!;
+test("a guest orders, returns early and a signed test payment reaches the tablet exactly once", async ({
+  page,
+  browser,
+  request,
+}) => {
+  const auth = { "x-fixture-token": secret };
+  expect((await request.get("/api/gestion")).status()).toBe(401);
+  expect((await request.post("/api/gestion", { data: { type: "pause", paused: true } })).status()).toBe(
+    401,
+  );
+  await page.goto("/gestion");
+  await expect(page).toHaveURL(/\/gestion\/acceso$/);
+  await page.goto("/pedido-online?producto=turkish-specialties-kebab");
+  await page.getByLabel("Extra de pan", { exact: false }).check();
+  await page.getByLabel("Unidades").fill("2");
+  await page.getByRole("button", { name: /^Añadir/ }).click();
+  await expect(page.getByText("17,90", { exact: false }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Cantidad de Kebab")).toHaveValue("2");
+  await page.getByLabel("Nombre", { exact: true }).fill("Cliente Navegador");
+  await page.getByLabel("Teléfono", { exact: true }).fill("600222333");
+  await page.getByLabel("Calle", { exact: true }).fill("Calle exterior");
+  await page.getByLabel("Número", { exact: true }).fill("7");
+  await page.getByLabel("Código postal").fill("28523");
+  await page.getByRole("button", { name: /^Pagar/ }).click();
+  await expect(page.locator("main").getByRole("alert")).toContainText("fuera de la zona");
+  await page.getByLabel("Calle", { exact: true }).fill("Calle de Prueba Rivas Centro");
+  await page.route("https://checkout.stripe.com/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: "<main>Proveedor de ensayo</main>" }),
+  );
+  await page.getByRole("button", { name: /^Pagar/ }).click();
+  await expect(page).toHaveURL(/^https:\/\/checkout.stripe.com\/c\/pay\/cs_test_/);
+  const sessionId = page.url().split("/").pop()!;
+  const session = await (await request.get(fixture + "/session/" + sessionId, { headers: auth })).json();
+  expect(session.amount_total).toBe(1790);
+  await page.goto(session.cancel_url);
+  await expect(page.getByRole("heading", { name: "Has vuelto de Stripe" })).toBeVisible();
+  await page.goto(session.success_url);
+  await expect(page.getByRole("heading", { name: "Confirmando pago" })).toBeVisible();
+  const tablet = await browser.newContext({
+    viewport: { width: 1024, height: 768 },
+    baseURL: "http://127.0.0.1:4175",
+  });
+  try {
+    await tablet.addInitScript(() => {
+      const create = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function () {
+        sessionStorage.setItem("soundCount", String(Number(sessionStorage.getItem("soundCount")) + 1));
+        return create.call(this);
+      };
+    });
+    const staff = await tablet.newPage();
+    await staff.goto("/gestion");
+    await staff.getByLabel("Usuario").fill("tablet");
+    await staff.getByLabel("Contraseña").fill(secret);
+    await staff.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(staff.getByRole("heading", { name: "Comandas" })).toBeVisible();
+    await staff.getByRole("button", { name: "Pausar pedidos" }).click();
+    await expect(staff.getByText("Pedidos a domicilio en pausa")).toBeVisible();
+    await staff.getByRole("button", { name: "Reanudar pedidos" }).click();
+    await staff.getByRole("button", { name: "Disponibilidad", exact: true }).click();
+    await staff.getByLabel("Buscar plato").fill("Ensalada Cesar");
+    await staff.getByRole("button", { name: "Marcar agotado" }).click();
+    await expect(staff.getByRole("button", { name: "Volver a ofrecer" })).toBeVisible();
+    const unavailable = await request.post("/api/checkout", {
+      data: {
+        attempt: crypto.randomUUID(),
+        expectedTotalCents: 1540,
+        items: [{ productId: "salads-ensalada-cesar", quantity: 1, selections: {} }],
+        customer: {
+          name: "Prueba",
+          phone: "600000001",
+          postcode: "28523",
+          zoneId: "zona-1",
+          street: "Calle de Prueba Rivas Centro",
+          house: "1",
+          unit: "",
+        },
+      },
+    });
+    expect(unavailable.status()).toBe(409);
+    await staff.getByRole("button", { name: "Volver a ofrecer" }).click();
+    await staff.getByRole("button", { name: /^En curso/ }).click();
+    await staff.getByRole("button", { name: "Activar avisos sonoros" }).click();
+    await expect(staff.getByText("No hay comandas en curso.")).toBeVisible();
+    for (let i = 0; i < 2; i++)
+      expect((await request.post(fixture + "/confirm/" + sessionId, { headers: auth })).status()).toBe(200);
+    await expect(page.getByText(/Pago de prueba confirmado.*Pendiente de aceptación/)).toBeVisible();
+    const ticket = staff.locator(".ticket");
+    await expect(ticket).toHaveCount(1);
+    await expect(ticket).toContainText("Cliente Navegador");
+    await expect(ticket).toContainText("Extra de pan");
+    await expect(ticket).toContainText("17,90");
+    await expect(ticket).toContainText("600222333");
+    const soundReceipts = () => staff.evaluate(() => localStorage.getItem("dejavu.kitchen.notified.v1"));
+    await expect.poll(soundReceipts).toMatch(/^\[\d+\]$/);
+    const receipts = await soundReceipts();
+    await staff.reload();
+    await staff.getByRole("button", { name: "Activar avisos sonoros" }).click();
+    expect(await soundReceipts()).toBe(receipts);
+    expect(await staff.evaluate(() => sessionStorage.getItem("soundCount"))).toBe("1");
+    await expect(ticket).toHaveClass(/waiting/);
+    for (const action of ["Aceptar", "En preparación", "En reparto", "Entregado"]) {
+      await ticket.getByRole("button", { name: action, exact: true }).click();
+    }
+    await expect(ticket).toHaveCount(0);
+    await staff.reload();
+    await staff.getByRole("button", { name: "Historial" }).click();
+    await expect(ticket).toContainText("Entregado");
+    await expect(page.getByText(/Pago de prueba confirmado.*Entregado/)).toBeVisible();
+    const publicResponse = await (await request.get("/api/pedidos/" + session.client_reference_id)).json();
+    expect(Object.keys(publicResponse).sort()).toEqual(["number", "payment", "stage"]);
+    await staff.getByRole("button", { name: "Cerrar sesión" }).click();
+    await expect(staff).toHaveURL(/gestion\/acceso/);
+    expect((await tablet.request.get("/api/gestion")).status()).toBe(401);
+  } finally {
+    await tablet.close();
+  }
+});

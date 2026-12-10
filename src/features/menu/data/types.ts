@@ -8,6 +8,7 @@ export interface MenuOption {
   id: string;
   name: string;
   price?: number;
+  priceCents?: number;
   description?: string;
   default?: boolean;
 }
@@ -51,6 +52,8 @@ export interface MenuProduct {
   description: string;
   longDescription: string;
   price: number;
+  priceCents: number;
+  available: boolean;
   priceLabel?: string;
   image: string | null;
   featured?: boolean;
@@ -65,7 +68,7 @@ export interface MenuProduct {
 }
 
 export interface MenuProductDocument extends Omit<MenuProduct,
-  "categoryId" | "image" | "longDescription" | "tags" | "allergens" | "modifierGroups"
+  "priceCents" | "available" | "categoryId" | "image" | "longDescription" | "tags" | "allergens" | "modifierGroups"
 > {
   imageKey: MenuImageKey | null;
   longDescription?: string;
