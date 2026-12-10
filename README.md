@@ -51,6 +51,14 @@ En este PC está instalada la CLI de Stripe 1.56.2. En otros equipos instala la 
 
 Una sesión creada desde un evento genérico de la CLI carece de la referencia del pedido. Para verificar la comanda de extremo a extremo, inicia el pago en la propia web. Las credenciales y los archivos de D1 están excluidos de Git. [CLI de Stripe](https://docs.stripe.com/stripe-cli/use-cli) · [Tarjetas de prueba](https://docs.stripe.com/testing) · [Confirmación de pagos](https://docs.stripe.com/checkout/fulfillment).
 
+## Seguimiento para el cliente
+
+Después del pago, el cliente ve el número de pedido y la fase que ha marcado el local. El recorrido pasa por **Pendiente de aceptación**, **Aceptado**, **En preparación**, **En reparto** y **Entregado**. Los cambios hechos en la tablet aparecen automáticamente en la página abierta. Si el local cancela un pedido, el seguimiento distingue la cancelación de la devolución confirmada.
+
+Desde **Mis pedidos** (`/mis-pedidos`) se puede volver al seguimiento tras cerrar la pestaña, sin registrarse. El navegador recuerda los diez últimos enlaces de seguimiento que se han guardado en ese dispositivo. Quien tenga el enlace privado puede consultar el estado. La vista pública muestra el número, el pago y la fase del pedido, y mantiene los datos de contacto y reparto en el panel del local.
+
+Los enlaces antiguos de `/pedido/resultado/[ref]` siguen funcionando. Al abrir uno se añade a **Mis pedidos** en ese navegador. Si se borran los datos del navegador, se puede recuperar el seguimiento con una copia del enlace. En esta versión local, el enlace se abre desde un navegador con acceso a la misma instancia de la web.
+
 ## Uso en el local
 
 Para probar `/gestion` en una tablet Android física por USB, activa la depuración USB, autoriza el PC y, con Android Platform Tools, ejecuta `adb reverse tcp:3000 tcp:3000`. Abre `http://localhost:3000/gestion` en Chrome de la tablet. Así la web y la D1 siguen en tu ordenador. [Acceso al servidor local desde Android](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).

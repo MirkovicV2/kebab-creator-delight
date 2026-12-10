@@ -1,0 +1,76 @@
+.tracking-shell {
+  max-width: 44rem;
+  padding-bottom: max(2rem, env(safe-area-inset-bottom));
+}
+
+.tracking-nav, .tracking-meta, .tracking-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem 1.25rem;
+}
+
+.tracking-nav { margin: .25rem 0 1.25rem; }
+.tracking-nav a { min-height: 44px; display: inline-flex; align-items: center; }
+.tracking-hero { margin: 0; padding: clamp(1.25rem, 5vw, 2.5rem); }
+.tracking-hero h1 { font-size: clamp(2.6rem, 9.5vw, 4.8rem); margin: 1rem 0 .55rem; }
+.tracking-hero > p { max-width: 45ch; font-size: 1.125rem; }
+.tracking-meta { color: hsl(var(--secondary)); }
+.tracking-meta svg { height: 1.65rem; width: 1.65rem; flex-shrink: 0; }
+
+.tracking-progress {
+  list-style: none;
+  padding: 0;
+  margin: 1.15rem 0 0;
+}
+
+.tracking-progress li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  min-height: 3.2rem;
+  font-size: 1.05rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.tracking-progress li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% + .8rem);
+  bottom: calc(-50% + .8rem);
+  left: calc(.8rem - 1px);
+  width: 2px;
+  background: hsl(var(--border));
+}
+
+.tracking-progress li[data-step="done"]::after { background: hsl(var(--primary)); }
+.tracking-progress li[aria-current="step"] { font-weight: 700; color: hsl(var(--foreground)); }
+
+.tracking-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 1.6rem;
+  height: 1.6rem;
+  border: 2px solid hsl(var(--border));
+  border-radius: 50%;
+  background: white;
+}
+
+[data-step="done"] > .tracking-mark { background: hsl(var(--primary)); border-color: hsl(var(--primary)); color: white; }
+[aria-current="step"] > .tracking-mark { border-color: hsl(var(--primary)); }
+[aria-current="step"] > .tracking-mark::after {
+  content: "";
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+}
+
+.tracking-payment { display: flex; align-items: center; gap: .5rem; margin-top: 1rem; color: hsl(var(--muted-foreground)); }
+.tracking-actions { justify-content: flex-start; margin-top: .75rem; }
+.tracking-actions .text-action { padding-inline: 0; }
+.tracking-copy { display: grid; gap: .35rem; margin-top: .75rem; }
+.tracking-copy input { width: 100%; min-width: 0; padding: .65rem; border: 1px solid hsl(var(--border)); }
+.tracking-error { margin-top: 1rem; }

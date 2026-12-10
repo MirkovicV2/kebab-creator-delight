@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 
 test("mounts the card form in the order page and waits for the webhook after completion", async ({
   page,
+  request,
 }) => {
+  // Compile the history route before mounting Stripe so dev Fast Refresh cannot interrupt Checkout.
+  await expect(await request.get("/mis-pedidos")).toBeOK();
   const ref = "eed56069-5547-4e8d-a52e-959700e49411";
   const attempts: string[] = [];
   await page.route("**/api/checkout", (route) => {
@@ -57,6 +60,11 @@ test("mounts the card form in the order page and waits for the webhook after com
   const confirm = page.getByRole("button", { name: "Completar pago de ensayo" });
   await expect(confirm).toBeVisible();
   await expect(page).toHaveURL(/\/pedido-online\?/);
+  const history = await page.context().newPage();
+  await history.route("**/api/pedidos/" + ref, (route) => route.fulfill({ json: { payment: "pending" } }));
+  await history.goto("/mis-pedidos");
+  await expect(history.locator(`main a[href="/pedido/resultado/${ref}"]`)).toBeVisible();
+  await history.close();
   const summary = page.getByRole("region", { name: "Resumen del pedido" });
   await summary.locator("summary").click();
   await expect(summary).toContainText("17,90");

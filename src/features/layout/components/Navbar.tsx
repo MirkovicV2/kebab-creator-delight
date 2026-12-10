@@ -13,6 +13,7 @@ const navigationItems = [
   { to: { pathname: "/", hash: "#manifiesto" }, label: "Nosotros" },
   { to: "/carta", label: "Carta" },
   { to: "/pedido-online", label: "Pedir" },
+  { to: "/mis-pedidos", label: "Mis pedidos" },
   { to: "/contacto", label: "Contacto" },
 ] as const;
 
@@ -33,25 +34,26 @@ const Navbar = () => {
   return (
     <header className="border-b border-black/10 bg-background">
       <div className="mx-auto max-w-7xl px-5 pb-4 pt-5 sm:px-6 lg:px-8">
-        <div className="grid gap-4 md:grid-cols-[auto_1fr_auto] md:items-start">
+        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 lg:items-start lg:gap-4">
           <Link href="/" onClick={() => setOpen(false)} className="w-fit">
             <BrandLogo size="sm" />
           </Link>
 
-          <div className="hidden px-6 pt-3 md:block">
-            <p className="mx-auto max-w-md border-t border-black/12 pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.26em] text-black/55">
+          <div className="hidden lg:block xl:px-6 xl:pt-3">
+            <p className="mx-auto hidden max-w-md border-t border-black/12 pt-3 text-center text-[10px] font-semibold uppercase tracking-[0.26em] text-black/55 xl:block">
               Kebab turco, parrilla y platos al momento en una carta con caracter propio.
             </p>
           </div>
 
-          <div className="hidden items-start justify-end gap-6 pt-3 md:flex">
-            <nav className="flex items-center gap-6">
+          <div className="hidden items-start justify-end gap-4 pt-3 lg:flex xl:gap-6">
+            <nav className="flex items-center gap-4 xl:gap-6">
               {navigationItems.map((item) => (
                 <Link
                   key={item.label}
                   href={item.to}
+                  aria-current={isActive(item) ? "page" : undefined}
                   className={cn(
-                    "font-display text-[1.65rem] uppercase leading-none text-black/60 transition-colors hover:text-black",
+                    "whitespace-nowrap font-display text-[1.65rem] uppercase leading-none text-black/60 transition-colors hover:text-black",
                     isActive(item) ? "text-black" : "",
                   )}
                 >
@@ -84,26 +86,36 @@ const Navbar = () => {
             </div>
           </div>
 
+          {!open && (
+            <Link
+              href="/mis-pedidos"
+              aria-current={pathname === "/mis-pedidos" ? "page" : undefined}
+              className="inline-flex min-h-11 items-center justify-self-end whitespace-nowrap px-2 font-semibold underline underline-offset-4 lg:hidden"
+            >
+              Mis pedidos
+            </Link>
+          )}
           <button
             type="button"
             aria-expanded={open}
             aria-controls="mobile-navigation"
             aria-label={open ? "Cerrar navegacion" : "Abrir navegacion"}
             onClick={() => setOpen((current) => !current)}
-            className="absolute right-5 top-6 inline-flex h-12 w-12 items-center justify-center border border-black text-black md:hidden"
+            className="col-start-3 inline-flex h-12 w-12 items-center justify-center border border-black text-black lg:hidden"
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
 
         {open ? (
-          <div id="mobile-navigation" className="mt-5 border-t border-black/10 pt-5 md:hidden">
+          <div id="mobile-navigation" className="mt-5 border-t border-black/10 pt-5 lg:hidden">
             <nav className="grid gap-2">
               {navigationItems.map((item) => (
                 <Link
                   key={item.label}
                   href={item.to}
                   onClick={() => setOpen(false)}
+                  aria-current={isActive(item) ? "page" : undefined}
                   className={cn(
                     "border border-black/10 px-4 py-3 font-display text-[1.8rem] uppercase leading-none text-black/80",
                     isActive(item) ? "bg-primary text-primary-foreground" : "bg-white",

@@ -8,10 +8,10 @@ import { getDefaultSelections } from "@/features/menu/lib/menu";
 import type { MenuProduct } from "@/features/menu/data";
 import { api, message } from "./client";
 import EmbeddedPayment, { type EmbeddedSession } from "./EmbeddedPayment";
+import { attemptKey, cartKey, storedAttempt, type CartAttempt } from "./cart-storage";
+import { rememberOrder } from "./tracking-storage";
 import { money, type CartLine, type Customer, type Selection } from "./types";
 
-export const cartKey = "dejavu.delivery.cart.v1";
-export const attemptKey = "dejavu.delivery.attempt.v1";
 function extras(product: MenuProduct, selections: Selection) {
   return product.modifierGroups.flatMap((g) => g.options.filter((o) => selections[g.id]?.includes(o.id)));
 }
@@ -141,6 +141,7 @@ export default function OrderForm({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const submitting = useRef(false);
+  const activeAttempt = useRef<CartAttempt | null>(null);
   const [checkout, setCheckout] = useState<EmbeddedSession | null>(null);
   const [customer, setCustomer] = useState<Customer>({
     name: "",
@@ -157,8 +158,22 @@ export default function OrderForm({
     setReady(true);
   }, []);
   useEffect(() => {
-    if (ready) localStorage.setItem(cartKey, JSON.stringify(cart));
+    if (!ready) return;
+    try {
+      localStorage.setItem(cartKey, JSON.stringify(cart));
+    } catch {
+      // The cart remains usable in memory if this browser disables storage.
+    }
   }, [cart, ready]);
+  function saveAttempt(attempt: CartAttempt | null) {
+    try {
+      if (attempt) sessionStorage.setItem(attemptKey, JSON.stringify(attempt));
+      else sessionStorage.removeItem(attemptKey);
+      activeAttempt.current = null;
+    } catch {
+      activeAttempt.current = attempt;
+    }
+  }
   const lines = cart.map((l) => ({ ...l, product: catalog.products.find((p) => p.id === l.productId) }));
   const subtotal = lines.reduce(
     (s, l) => s + (l.product ? unitPrice(l.product, l.selections) * l.quantity : 0),
@@ -195,17 +210,15 @@ export default function OrderForm({
       const body = { items: cart, customer, expectedTotalCents: total };
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(body)));
       const fingerprint = Array.from(new Uint8Array(digest)).join(".");
-      const last = JSON.parse(sessionStorage.getItem(attemptKey) || "null");
+      const last = activeAttempt.current ?? storedAttempt();
       const attempt = last?.fingerprint === fingerprint ? last.attempt : crypto.randomUUID();
-      sessionStorage.setItem(attemptKey, JSON.stringify({ fingerprint, attempt }));
+      saveAttempt({ fingerprint, attempt });
       const result = await api<EmbeddedSession | { ref: string; url: string }>("/api/checkout", "POST", {
         ...body,
         attempt,
       });
-      sessionStorage.setItem(
-        attemptKey,
-        JSON.stringify({ fingerprint, attempt, ref: result.ref, cart: JSON.stringify(cart) }),
-      );
+      rememberOrder(result.ref);
+      saveAttempt({ fingerprint, attempt, ref: result.ref, cart: JSON.stringify(cart) });
       if ("url" in result) {
         window.location.assign(result.url);
       } else {
@@ -214,7 +227,7 @@ export default function OrderForm({
         setBusy(false);
       }
     } catch (e) {
-      if ((e as { status?: number }).status === 410) sessionStorage.removeItem(attemptKey);
+      if ((e as { status?: number }).status === 410) saveAttempt(null);
       setError(message(e));
       setBusy(false);
       submitting.current = false;

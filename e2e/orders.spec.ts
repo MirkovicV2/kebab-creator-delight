@@ -91,7 +91,19 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     await expect(staff.getByText("No hay comandas en curso.")).toBeVisible();
     for (let i = 0; i < 2; i++)
       expect((await request.post(fixture + "/confirm/" + sessionId, { headers: auth })).status()).toBe(200);
-    await expect(page.getByText(/Pago de ensayo local confirmado.*Pendiente de aceptación/)).toBeVisible();
+    await expect(page.getByText("Pago de ensayo local confirmado.", { exact: true })).toBeVisible();
+    await expect(page.locator('main [aria-current="step"]')).toContainText("Pendiente de aceptación");
+    const customerBrowser = page.context();
+    await page.close();
+    const tracking = await customerBrowser.newPage();
+    await tracking.goto("/");
+    await tracking.getByRole("link", { name: "Mis pedidos", exact: true }).click();
+    await expect(tracking.getByRole("heading", { name: "Mis pedidos", exact: true })).toBeVisible();
+    const trackingPath = new URL(session.success_url).pathname;
+    await tracking.locator(`main a[href="${trackingPath}"]`).click();
+    await expect(tracking).toHaveURL(session.success_url);
+    const currentStep = tracking.locator('main [aria-current="step"]');
+    await expect(currentStep).toContainText("Pendiente de aceptación");
     const ticket = staff.locator(".ticket");
     await expect(ticket).toHaveCount(1);
     await expect(ticket).toContainText("Cliente Navegador");
@@ -112,14 +124,20 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     expect(await soundReceipts()).toBe(receipts);
     expect(await staff.evaluate(() => sessionStorage.getItem("soundCount"))).toBe("1");
     await expect(ticket).toHaveClass(/waiting/);
-    for (const action of ["Aceptar", "En preparación", "En reparto", "Entregado"]) {
+    for (const [action, stage] of [
+      ["Aceptar", "Aceptado"],
+      ["En preparación", "En preparación"],
+      ["En reparto", "En reparto"],
+      ["Entregado", "Entregado"],
+    ]) {
       await ticket.getByRole("button", { name: action, exact: true }).click();
+      await expect(currentStep).toContainText(stage);
+      await expect(tracking.getByRole("heading", { name: stage, level: 1, exact: true })).toBeVisible();
     }
     await expect(ticket).toHaveCount(0);
     await staff.reload();
     await staff.getByRole("button", { name: "Historial" }).click();
     await expect(ticket).toContainText("Entregado");
-    await expect(page.getByText(/Pago de ensayo local confirmado.*Entregado/)).toBeVisible();
     const publicResponse = await (await request.get("/api/pedidos/" + session.client_reference_id)).json();
     expect(Object.keys(publicResponse).sort()).toEqual(["number", "payment", "stage"]);
     await staff.getByRole("button", { name: "Cerrar sesión" }).click();

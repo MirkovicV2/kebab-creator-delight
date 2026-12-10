@@ -1,6 +1,7 @@
-export async function api<T>(url: string, method = "GET", data?: unknown): Promise<T> {
+export async function api<T>(url: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     method,
+    signal,
     cache: "no-store",
     ...(data === undefined
       ? {}
