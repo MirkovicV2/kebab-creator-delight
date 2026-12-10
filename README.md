@@ -73,7 +73,11 @@ Un reenvío del webhook reutiliza la notificación del pedido. Si falla la entre
 
 Para probar `/gestion` en una tablet Android física por USB, activa la depuración USB, autoriza el PC y, con Android Platform Tools, ejecuta `adb reverse tcp:3000 tcp:3000`. Abre `http://localhost:3000/gestion` en Chrome de la tablet. Así la web y la D1 siguen en tu ordenador. [Acceso al servidor local desde Android](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).
 
-El panel consulta el servidor cada tres segundos. Una comanda pagada queda destacada hasta su aceptación. El navegador recuerda los números que ya han sonado en esa tablet. Tras recargar, el navegador puede requerir que se vuelva a activar el audio. El personal puede aceptar, iniciar la preparación, marcar en reparto y entregar. D1 registra el usuario y la hora de cada transición. El historial muestra los últimos 30 pedidos finalizados.
+Al abrir `/gestion`, pulsa **Activar avisos sonoros**. La cabecera indica si la tablet está conectada y cuándo recibió la última respuesta. Actualiza las comandas cada tres segundos. Mientras falla la conexión, conserva la última vista y bloquea los cambios hasta volver a sincronizar.
+
+**Nuevos**, **En cocina** y **En reparto** muestran primero los pedidos más antiguos. Cada comanda indica los minutos de espera y sus extras. Al aceptar, selecciona **30, 45 o 60 minutos**. El cliente verá la hora de entrega estimada en su enlace de seguimiento. Los siguientes toques registran la preparación, la salida a reparto y la entrega. D1 guarda quién hizo el cambio y cuándo. El historial conserva a la vista los últimos 30 pedidos finalizados.
+
+Si un pedido pagado lleva tres minutos sin aceptar, la tablet lo señala y emite un recordatorio si tiene el sonido activado. El navegador recuerda los avisos después de recargar. Si el dispositivo suspende el audio, vuelve a pulsar el control de sonido.
 
 **Pausar pedidos** cierra las nuevas solicitudes. En **Disponibilidad** puedes buscar un plato, marcarlo agotado y volver a ofrecerlo. El servidor aplica estos controles en el checkout. Las sesiones ya emitidas pueden completarse hasta su vencimiento y el local recibe también esos pagos.
 
@@ -86,6 +90,20 @@ Las migraciones están en `migrations/`. `scripts/catalog-seed.mjs` importa los 
 Los precios, suplementos, importes de línea y portes se calculan y guardan en céntimos de euro. El servidor comprueba las opciones que admite cada producto, el mínimo, la disponibilidad y el horario de **Europe/Madrid**. Valida la calle, el número, el CP y el barrio declarados. En la misma transacción guarda una copia de los nombres, extras, cantidades, precios y dirección. Un cambio posterior en la carta no modifica la comanda. El intento del carrito y la sesión Stripe tienen claves de idempotencia. La vuelta del navegador solo consulta un estado público mínimo mediante una referencia aleatoria. El webhook verifica el cuerpo original y contrasta el importe, la divisa, la referencia y el estado con la sesión consultada en Stripe.
 
 **Datos por confirmar con el dueño.** El catálogo trae los nombres Rivas Centro, Covibar, La Luna y Pablo Iglesias, pero no su callejero de reparto. Cada zona tiene una única vía ficticia `Calle de Prueba <barrio>` con CP 28523. El mínimo provisional es **12,00 €** antes de portes y la tarifa es **2,50 €** en las cuatro zonas. El horario provisional de reparto coincide con el de apertura del local y el lunes está cerrado. Antes de aceptar pedidos reales hay que acordar la cobertura por calle, números y CP, portes y mínimos por zona, horario de cocina y última admisión, festivos y procedimiento de devolución.
+
+### Configurar las condiciones de reparto
+
+En **Gestión → Reparto** (`/gestion/reparto`), el personal puede editar zonas, códigos postales, calles, mínimos y portes, y los tramos semanales en hora de Madrid. La última admisión es el primer minuto en que el tramo deja de aceptar pedidos. Para un turno que atraviesa medianoche, define un tramo en cada día. Guarda las reglas provisionales para probarlas. Cuando el titular valide los datos, marca la casilla de confirmación y guarda. La configuración confirmada se conserva al reiniciar o volver a importar el catálogo. La cocina puede seguir pausando las nuevas admisiones desde comandas.
+
+### Supervisar el servicio y los cobros
+
+Si aparece un aviso de sesión inaccesible, verifica que las claves pertenezcan al sandbox en el que se creó el pedido. Si el cobro existe pero la comanda perdió su identificador de sesión, pide a soporte que compruebe en Stripe Test el identificador de pedido, la referencia, la divisa y el total, y recupere la asociación antes de reenviar el webhook. Mantén la incidencia abierta hasta que el panel muestre la comanda.
+
+`npm run dev` y `npm run demo:local` arrancan una comprobación cada minuto aunque la tablet esté cerrada. En un proceso de Next iniciado por otro medio, ejecuta `npm run ops:watch` en la misma carpeta y con la misma configuración D1. Para hacer una sola pasada usa `npm run ops:watch -- --once`. El PC y el proceso deben estar encendidos. El Worker incorpora el mismo trabajo en un Cron Trigger de un minuto. Para probar su ejecución en la preview local usa `npm run preview -- --test-scheduled` y abre `/cdn-cgi/local/scheduled?format=json`. [Cron Triggers de Cloudflare](https://developers.cloudflare.com/workers/configuration/cron-triggers/).
+
+En `/gestion/incidencias` aparecen las comandas pagadas sin aceptar durante tres minutos, los cobros confirmados en Stripe Test que siguen pendientes en D1 y las cancelaciones pagadas que llevan quince minutos esperando la devolución total. El monitor consulta Stripe por lotes, conserva los avances en D1 y muestra el estado de la última ejecución. Ante un cobro pendiente, comprueba el importe y el pedido en Stripe Test, reenvía el evento y verifica que llegue a cocina. El webhook firmado confirma pagos y devoluciones. El monitor tiene acceso de lectura a Stripe.
+
+El aviso de respaldo se guarda en D1 con `OPS_ALERT_MODE=preview` por defecto. El panel indica cuándo se ha capturado. Para que el responsable lo reciba en su buzón, configura `OPS_ALERT_MODE=resend`, `OPS_ALERT_EMAIL`, un `ORDER_EMAIL_FROM` verificado, `RESEND_API_KEY` y un `ORDER_TRACKING_ORIGIN` HTTPS accesible. El correo contiene el número, el motivo y el enlace al panel privado. Cada incidencia tiene una clave de envío estable. Los errores transitorios se reintentan y los envíos ambiguos antiguos quedan para revisión. El correo de seguimiento del cliente se configura por separado.
 
 ## Compilación y pruebas
 
@@ -106,6 +124,10 @@ Para Playwright instala Chromium la primera vez con `npx playwright install chro
 La rama es local. El workflow de GitHub Pages pertenece a la versión estática publicada desde `main`. La aplicación dinámica requiere el runtime de Workers para un eventual despliegue. Esta fase se ejecuta en localhost y utiliza una base local.
 
 ## Verificación de esta entrega
+
+Las pruebas de cocina cubren el orden de entrada, los extras, la estimación que recibe el cliente, el recordatorio tras recargar y la desconexión justo después de aceptar. Las de reparto verifican límites horarios, cambios de tarifa desde la tablet, ediciones concurrentes y conservación de la comanda original. En la supervisión se probaron reintentos, calendarios de revisión, sesiones inaccesibles y registros antiguos sin fecha fiable.
+
+Para comprobar la conciliación con Stripe Test, se reprodujo en una D1 aislada una comanda pendiente asociada a una sesión ya pagada del sandbox. Dos ejecuciones generaron una sola incidencia y un solo aviso de prueba. Se verificó también la ejecución de la tarea programada en el Worker local.
 
 Con Node 22.24.0 pasaron las pruebas de Vitest y Playwright en escritorio y móvil, además de ESLint y la comprobación de TypeScript. El recorrido de navegador comprobó un pedido de 17,90 €, la vuelta anterior al webhook, la entrega de dos notificaciones firmadas para la misma sesión, un solo aviso sonoro después de recargar y los cuatro pasos de la comanda. Un nuevo proceso de Next recuperó el mismo pedido pagado y entregado desde D1. Next compiló en Windows y en WSL. OpenNext generó el Worker en WSL. El Worker sirvió la carta y permitió iniciar y cerrar sesión en el panel.
 
