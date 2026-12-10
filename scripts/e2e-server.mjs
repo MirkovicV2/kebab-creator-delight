@@ -7,33 +7,72 @@ import { spawn } from "node:child_process";
 import { getPlatformProxy } from "wrangler";
 import { provisionTestDB } from "./test-database.mjs";
 
-const root = await fs.mkdtemp(path.join(os.tmpdir(), "dejavu-browser-"));
+const manual = process.argv.includes("--manual");
+const root = manual
+  ? path.resolve(".local/ensayo")
+  : await fs.mkdtemp(path.join(os.tmpdir(), "dejavu-browser-"));
+await fs.mkdir(root, { recursive: true, mode: 0o700 });
 const configPath = path.join(root, "wrangler.json");
 const origin = "http://127.0.0.1:4175";
-const secret = "whsec_" + randomUUID();
-const control = process.env.DEJAVU_E2E_TOKEN;
+const provider = "http://127.0.0.1:4186";
+const control = manual ? randomUUID() : process.env.DEJAVU_E2E_TOKEN;
 if (!control) throw new Error("Run this server with Playwright.");
+
+async function createOnce(file, contents) {
+  try {
+    await fs.writeFile(file, contents, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  return fs.readFile(file, "utf8");
+}
 const config = {
   name: "dejavu-browser-fixture",
   compatibility_date: "2026-11-01",
   compatibility_flags: ["nodejs_compat"],
   d1_databases: [{ binding: "DB", database_name: "fixture", database_id: randomUUID() }],
-  vars: { STRIPE_SECRET_KEY: "sk_test_localfixture", STRIPE_WEBHOOK_SECRET: secret, APP_ORIGIN: origin },
+  vars: {
+    STRIPE_SECRET_KEY: "sk_test_localfixture",
+    STRIPE_WEBHOOK_SECRET: "whsec_" + randomUUID(),
+    APP_ORIGIN: origin,
+  },
 };
-await fs.writeFile(configPath, JSON.stringify(config));
+const saved = JSON.parse(await createOnce(configPath, JSON.stringify(config)));
+const secret = saved.vars.STRIPE_WEBHOOK_SECRET;
+const password = manual
+  ? (await createOnce(path.join(root, "tablet.txt"), "tablet\n" + randomUUID() + "\n"))
+      .trimEnd()
+      .split(/\r?\n/)[1]
+  : control;
 const proxy = await getPlatformProxy({ configPath, persist: { path: root }, remoteBindings: false });
+const db = proxy.env.DB;
 try {
-  const db = proxy.env.DB;
   await provisionTestDB(db);
-  await db.prepare("UPDATE opening_hours SET windows='[[0,1440]]'").run();
+  await db
+    .prepare("UPDATE opening_hours SET windows='[[0,1440]]', display='24 horas (ensayo local)'")
+    .run();
   const salt = randomUUID(),
-    verifier = pbkdf2Sync(control, salt, 100000, 32, "sha256").toString("hex");
-  await db.prepare("INSERT INTO staff VALUES(?,?,?,'staff')").bind("tablet", salt, verifier).run();
-} finally {
+    verifier = pbkdf2Sync(password, salt, 100000, 32, "sha256").toString("hex");
+  await db
+    .prepare("INSERT INTO staff VALUES(?,?,?,'staff') ON CONFLICT(username) DO NOTHING")
+    .bind("tablet", salt, verifier)
+    .run();
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS fixture_sessions (id TEXT PRIMARY KEY, attempt TEXT UNIQUE NOT NULL, document TEXT NOT NULL)",
+    )
+    .run();
+} catch (error) {
   await proxy.dispose();
+  throw error;
 }
-const sessions = new Map(),
-  byKey = new Map();
+async function sessionForAttempt(key) {
+  const data = await db
+    .prepare("SELECT document FROM fixture_sessions WHERE attempt=?")
+    .bind(key)
+    .first("document");
+  return data ? JSON.parse(data) : null;
+}
 async function webhook(session) {
   const payload = JSON.stringify({
     id: "evt_" + session.id,
@@ -68,7 +107,8 @@ const fixture = http.createServer(async (req, res) => {
         key = req.headers["idempotency-key"];
       if (!key || p.get("allowed_payment_method_types[0]") !== "card")
         return reply(400, { error: { message: "Missing idempotency key or card filter." } });
-      if (byKey.has(key)) return reply(200, byKey.get(key));
+      const previous = await sessionForAttempt(key);
+      if (previous) return reply(200, previous);
       let total = 0;
       for (let i = 0; p.has("line_items[" + i + "][quantity]"); i++) {
         const prefix = "line_items[" + i + "]";
@@ -92,11 +132,17 @@ const fixture = http.createServer(async (req, res) => {
         success_url: p.get("success_url"),
         cancel_url: p.get("cancel_url"),
       };
-      sessions.set(id, session);
-      byKey.set(key, session);
-      return reply(200, session);
+      await db
+        .prepare("INSERT INTO fixture_sessions VALUES(?,?,?) ON CONFLICT(attempt) DO NOTHING")
+        .bind(id, key, JSON.stringify(session))
+        .run();
+      return reply(200, await sessionForAttempt(key));
     }
-    const session = sessions.get(url.pathname.split("/").pop());
+    const document = await db
+      .prepare("SELECT document FROM fixture_sessions WHERE id=?")
+      .bind(url.pathname.split("/").pop())
+      .first("document");
+    const session = document && JSON.parse(document);
     if (!session) return reply(404, {});
     if (
       url.pathname.startsWith("/v1/checkout/sessions/") &&
@@ -108,6 +154,10 @@ const fixture = http.createServer(async (req, res) => {
       session.status = "complete";
       session.payment_status = "paid";
       session.payment_intent = "pi_" + session.id;
+      await db
+        .prepare("UPDATE fixture_sessions SET document=? WHERE id=?")
+        .bind(JSON.stringify(session), session.id)
+        .run();
       const response = await webhook(session);
       return reply(response.status, await response.json());
     }
@@ -118,6 +168,13 @@ const fixture = http.createServer(async (req, res) => {
   }
 });
 await new Promise((resolve, reject) => fixture.once("error", reject).listen(4186, "127.0.0.1", resolve));
+const front = manual
+  ? await (await import("./demo-proxy.mjs")).startDemoProxy({ control, origin, provider, port: 4195 })
+  : null;
+if (manual) {
+  console.log("Pedido de ensayo: http://127.0.0.1:4195/pedido-online");
+  console.log("Panel: http://127.0.0.1:4195/gestion · Acceso en .local/ensayo/tablet.txt");
+}
 const child = spawn(
   process.execPath,
   ["node_modules/next/dist/bin/next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "4175"],
@@ -137,7 +194,9 @@ const child = spawn(
   },
 );
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => child.kill(signal));
-child.once("exit", (code) => {
+child.once("exit", async (code) => {
   fixture.close();
+  front?.close();
+  await proxy.dispose();
   process.exit(code ?? 0);
 });

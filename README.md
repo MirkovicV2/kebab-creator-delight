@@ -25,6 +25,17 @@ La web queda en [localhost:3000](http://localhost:3000), con [carta](http://loca
 
 Las migraciones y la carga inicial usan D1 **local**. Los datos se guardan en `.wrangler/state/v3/d1` dentro del proyecto. Puedes detener y volver a arrancar el servidor con `npm run dev`. Conserva esa carpeta para recuperar pedidos, disponibilidad, usuarios y cambios de estado. Ejecutar de nuevo `db:seed` añade documentos iniciales que falten y respeta los registros existentes.
 
+## Hacer un pedido de ensayo sin cuenta de Stripe
+
+Ejecuta `npm run demo:local` desde la carpeta del proyecto. Deja esa terminal abierta. El ensayo funciona a cualquier hora y el pago se confirma en el propio PC. Usa datos de cliente ficticios.
+
+1. Abre el [panel de ensayo](http://127.0.0.1:4195/gestion). Entra como `tablet` con la contraseña de `.local/ensayo/tablet.txt` y pulsa **Activar avisos sonoros**.
+2. En otra pestaña abre el [kebab del pedido de ensayo](http://127.0.0.1:4195/pedido-online?producto=turkish-specialties-kebab). Elige pollo, marca **Extra de pan**, pon **2** unidades y añádelas al carrito. Con reparto, el total es **17,90 €**.
+3. Usa el barrio **Rivas Centro**, **Calle de Prueba Rivas Centro**, número **1**, CP **28523** y un teléfono de ejemplo como **600000001**. Pulsa **Pagar** y, en la pantalla local, **Confirmar pago de ensayo**. También puedes cancelar para volver al carrito y retomar el intento.
+4. Comprueba el número de pedido en ambas pestañas. En el panel pulsa **Aceptar**, **En preparación**, **En reparto** y **Entregado**. El pedido finalizado pasa a **Historial**.
+
+Para parar pulsa `Ctrl+C`. Al repetir `npm run demo:local` se conservan los pedidos en la D1 de `.local/ensayo/`. Esa carpeta también contiene el acceso del personal y queda excluida de Git. La aplicación normal del puerto 3000 utiliza su propia base. El ensayo usa los puertos locales 4195, 4175 y 4186. Detén el ensayo antes de ejecutar Playwright, que reutiliza los dos últimos.
+
 ## Probar el cobro con Stripe
 
 En este PC está instalada la CLI de Stripe 1.56.2. Añádela a la terminal de PowerShell que usará el listener. En otros equipos puedes instalarla siguiendo la [guía de Stripe](https://docs.stripe.com/stripe-cli).
@@ -86,6 +97,6 @@ La rama es local. El workflow de GitHub Pages pertenece a la versión estática 
 
 ## Verificación de esta entrega
 
-Con Node 22.24.0 pasaron 37 pruebas de Vitest y siete de Playwright, además de ESLint y la comprobación de TypeScript. El recorrido de navegador comprobó un pedido de 17,90 €, la vuelta anterior al webhook, la entrega de dos notificaciones firmadas para la misma sesión, un solo aviso sonoro después de recargar y los cuatro pasos de la comanda. Un nuevo proceso de Next recuperó el mismo pedido pagado y entregado desde D1. Next compiló en Windows y en WSL. OpenNext generó el Worker en WSL. El Worker sirvió la carta y permitió iniciar y cerrar sesión en el panel.
+Con Node 22.24.0 pasaron 39 pruebas de Vitest y siete de Playwright, además de ESLint y la comprobación de TypeScript. El recorrido de navegador comprobó un pedido de 17,90 €, la vuelta anterior al webhook, la entrega de dos notificaciones firmadas para la misma sesión, un solo aviso sonoro después de recargar y los cuatro pasos de la comanda. Un nuevo proceso de Next recuperó el mismo pedido pagado y entregado desde D1. Next compiló en Windows y en WSL. OpenNext generó el Worker en WSL. El Worker sirvió la carta y permitió iniciar y cerrar sesión en el panel.
 
 La comprobación automatizada empleó un proveedor de pago local de ensayo. El recorrido con la página alojada en el sandbox de Stripe queda pendiente de configurar las credenciales de ese sandbox y el secreto del listener.
