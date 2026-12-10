@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev --webpack --hostname 127.0.0.1",
     "demo:local": "node scripts/e2e-server.mjs --manual",
+    "stripe:listen": "node scripts/stripe-listen-local.mjs",
     "build": "next build --webpack",
     "build:worker": "opennextjs-cloudflare build",
     "preview": "wrangler dev --local --ip 127.0.0.1",

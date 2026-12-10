@@ -258,7 +258,7 @@ describe("delivery and Stripe Test", () => {
   });
   it("rejects live credentials and verifies the signature against the original bytes", async () => {
     expect(() => stripeTest({ DB: db, STRIPE_SECRET_KEY: "sk_live_example" })).toThrow();
-    const env = { DB: db, STRIPE_SECRET_KEY: "sk_test_fixture", STRIPE_WEBHOOK_SECRET: fakeSecret };
+    const env = { DB: db, STRIPE_SECRET_KEY: "sk_test_fixture_key-1", STRIPE_WEBHOOK_SECRET: fakeSecret };
     const raw = JSON.stringify({
       id: "evt_fixture",
       object: "event",

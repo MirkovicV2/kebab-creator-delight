@@ -5,7 +5,7 @@ import { Problem } from "./http";
 
 export function stripeTest(env: Bindings) {
   if (
-    !/^sk_test_[A-Za-z0-9]+$/.test(env.STRIPE_SECRET_KEY ?? "") ||
+    !/^sk_test_[A-Za-z0-9_-]+$/.test(env.STRIPE_SECRET_KEY ?? "") ||
     env.STRIPE_SECRET_KEY?.includes("REEMPLAZAR")
   ) {
     throw new Problem(503, "Falta configurar Stripe en modo prueba en el servidor.");

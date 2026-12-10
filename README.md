@@ -40,22 +40,12 @@ Para parar pulsa `Ctrl+C`. Al repetir `npm run demo:local` se conservan los pedi
 
 ## Probar el cobro con Stripe
 
-En este PC está instalada la CLI de Stripe 1.56.2. Añádela a la terminal de PowerShell que usará el listener. En otros equipos puedes instalarla siguiendo la [guía de Stripe](https://docs.stripe.com/stripe-cli).
+En este PC está instalada la CLI de Stripe 1.56.2. En otros equipos instala la CLI y deja el ejecutable `stripe` en el PATH. [Instalación de la CLI](https://docs.stripe.com/stripe-cli).
 
-```powershell
-$env:Path = "$env:LOCALAPPDATA\deja-vu-stripe-cli\v1.56.2;$env:Path"
-stripe --version
-```
+1. Selecciona tu sandbox existente en el selector de cuentas del Dashboard. Copia **la clave secreta de ese sandbox** (`sk_test_…`) desde **Claves de API**. Si aún no tienes `.dev.vars`, crea una copia de `.dev.vars.example` con ese nombre. Guarda la clave en `STRIPE_SECRET_KEY` dentro del archivo privado del PC y deja `APP_ORIGIN=http://localhost:3000`. [Claves de API de Stripe](https://docs.stripe.com/keys).
+2. Desde la carpeta del proyecto ejecuta `npm run stripe:listen` y deja la terminal abierta. Este comando utiliza la misma clave para suscribirse a los eventos de ese sandbox y guarda el secreto de firma del webhook en `.dev.vars`. La terminal indica cuándo está conectado.
 
-1. Activa un sandbox en Stripe. Copia `.dev.vars.example` a `.dev.vars` (`Copy-Item .dev.vars.example .dev.vars` en PowerShell). Define `STRIPE_SECRET_KEY` con la clave secreta `sk_test_…` de ese sandbox. `APP_ORIGIN` debe coincidir con la dirección que abres en el navegador, incluido el puerto.
-2. En otra terminal inicia sesión con la CLI de Stripe y reenvía los eventos de ese mismo sandbox.
-
-   ```sh
-   stripe login
-   stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.expired,charge.refunded,refund.created,refund.updated --forward-to http://localhost:3000/api/stripe/webhook
-   ```
-
-3. Guarda el secreto `whsec_…` que imprime `stripe listen` como `STRIPE_WEBHOOK_SECRET` en `.dev.vars`. Reinicia Next. Deja el listener abierto durante el pago.
+3. En otra terminal arranca Next con `npm run dev` o reinícialo si estaba abierto. Usa [pedidos con Stripe en el puerto 3000](http://localhost:3000/pedido-online). Los pedidos creados en el simulador del puerto 4195 tienen comprobantes locales.
 4. Abre `/gestion`, inicia sesión y pulsa **Activar avisos sonoros**. En otra ventana, abre `/pedido-online` durante el horario de reparto. Para probar un total concreto, elige dos kebabs de pollo con un extra de pan cada uno. Productos **15,40 €**, reparto **2,50 €**, total **17,90 €**. Usa la zona **Rivas Centro**, la calle **Calle de Prueba Rivas Centro**, número **1**, CP **28523** y datos de cliente ficticios.
 5. Pulsa **Pagar** y completa el Checkout alojado con la tarjeta de prueba **4242 4242 4242 4242**, una fecha futura y un CVC de tres cifras. La página de retorno muestra **Confirmando pago** hasta que llegue el webhook. Una vez confirmado aparecen el número de pedido y la indicación **Pendiente de aceptación**. Si cancela en Stripe, el cliente puede volver al carrito y retomar el mismo intento. El estado de la sesión expirada se recibe también por webhook.
 
