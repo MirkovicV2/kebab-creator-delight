@@ -24,7 +24,7 @@ export function orderEmailMode(env: Bindings): OrderEmailMode {
   throw new EmailDeliveryError("email_mode_invalid", false);
 }
 
-function trackingOrigin(env: Bindings, mode: OrderEmailMode) {
+export function trackingOrigin(env: Bindings, mode: OrderEmailMode) {
   const configured = env.ORDER_TRACKING_ORIGIN || (mode === "preview" ? env.APP_ORIGIN : undefined);
   const url = configured && URL.canParse(configured) ? new URL(configured) : null;
   if (!url || url.username || url.password || url.pathname !== "/" || url.search || url.hash)

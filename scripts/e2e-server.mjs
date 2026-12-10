@@ -109,6 +109,31 @@ const fixture = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     const url = new URL(req.url, "http://127.0.0.1:4186");
+    if (url.pathname === "/v1/checkout/sessions" && req.method === "GET") {
+      if (req.headers.authorization !== "Bearer sk_test_localfixture") return reply(403, {});
+      const params = url.searchParams;
+      const limit = Number(params.get("limit") ?? 10);
+      const from = Number(params.get("created[gte]") ?? 0);
+      const to = Number(params.get("created[lte]") ?? Math.floor(Date.now() / 1000));
+      const status = params.get("status");
+      const after = params.get("starting_after");
+      if (![from, to, limit].every(Number.isSafeInteger) || limit < 1 || limit > 100 || from > to)
+        return reply(400, { error: { message: "Invalid session list parameters" } });
+      const cursor = after && await db.prepare("SELECT rowid AS position FROM fixture_sessions WHERE id=?")
+        .bind(after).first("position");
+      if (after && cursor == null) return reply(400, { error: { message: "Invalid session cursor" } });
+      // Older rehearsal sessions predate document.created. Their order supplies the timestamp.
+      const { results } = await db.prepare(`SELECT f.document FROM fixture_sessions f
+        LEFT JOIN orders o ON o.ref=json_extract(f.document,'$.client_reference_id')
+        WHERE COALESCE(json_extract(f.document,'$.created'),CAST(o.created/1000 AS INTEGER)) BETWEEN ? AND ?
+          AND (? IS NULL OR json_extract(f.document,'$.status')=?)
+          AND (? IS NULL OR f.rowid<?) ORDER BY f.rowid DESC LIMIT ?`)
+        .bind(from, to, status, status, cursor, cursor, limit + 1).all();
+      return reply(200, {
+        object: "list", url: url.pathname, has_more: results.length > limit,
+        data: results.slice(0, limit).map(row => JSON.parse(row.document)),
+      });
+    }
     if (url.pathname === "/v1/checkout/sessions" && req.method === "POST") {
       if (req.headers.authorization !== "Bearer sk_test_localfixture") return reply(403, {});
       const p = new URLSearchParams(body),
@@ -126,6 +151,7 @@ const fixture = http.createServer(async (req, res) => {
       const id = "cs_test_" + randomUUID();
       const session = {
         id,
+        created: Math.floor(Date.now() / 1000),
         object: "checkout.session",
         livemode: false,
         mode: p.get("mode"),
@@ -186,7 +212,7 @@ if (manual) {
 }
 const child = spawn(
   process.execPath,
-  ["node_modules/next/dist/bin/next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "4175"],
+  ["scripts/dev.mjs", "--port", "4175"],
   {
     stdio: "inherit",
     env: {

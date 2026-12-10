@@ -11,6 +11,8 @@ export interface Bindings {
   ORDER_EMAIL_FROM?: string;
   ORDER_TRACKING_ORIGIN?: string;
   RESEND_API_KEY?: string;
+  OPS_ALERT_MODE?: string;
+  OPS_ALERT_EMAIL?: string;
 }
 
 export async function bindings(): Promise<Bindings> {

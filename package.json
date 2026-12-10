@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "dev": "node scripts/dev.mjs",
+    "ops:watch": "node --import tsx scripts/ops-watch.mjs",
     "demo:local": "node scripts/e2e-server.mjs --manual",
     "stripe:listen": "node scripts/stripe-listen-local.mjs",
     "build": "next build --webpack",
@@ -19,6 +20,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "1.20.20",
     "@radix-ui/react-dialog": "^1.1.14",
     "@radix-ui/react-slot": "^1.2.3",
     "@stripe/stripe-js": "10.5.0",
@@ -26,15 +28,15 @@
     "clsx": "^2.1.1",
     "embla-carousel-react": "^8.6.0",
     "lucide-react": "^0.462.0",
+    "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwind-merge": "^2.6.0",
-    "next": "16.5.1",
-    "@opennextjs/cloudflare": "1.20.20",
     "stripe": "23.3.0",
+    "tailwind-merge": "^2.6.0",
     "zod": "^4.4.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261209.1",
     "@eslint/js": "^9.32.0",
     "@playwright/test": "^1.57.0",
     "@types/node": "^22.16.5",
@@ -47,12 +49,12 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",
     "tailwindcss-animate": "^1.0.7",
+    "tsx": "^4.23.15",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
     "vite": "^5.4.19",
     "vitest": "^3.2.4",
-    "wrangler": "4.173.1",
-    "@cloudflare/workers-types": "5.20261209.1"
+    "wrangler": "4.173.1"
   },
   "engines": {
     "node": ">=22.19.0"

@@ -12,3 +12,9 @@ ORDER_EMAIL_MODE=preview
 # ORDER_TRACKING_ORIGIN=https://pedidos.tudominio.es
 # ORDER_EMAIL_FROM=pedidos@tudominio.es
 # RESEND_API_KEY=re_REEMPLAZAR
+
+# Avisos de comandas e incidencias al responsable. La vista previa se guarda en D1.
+OPS_ALERT_MODE=preview
+# Para activar envíos, usa resend, configura el remitente, origen y clave anteriores
+# y proporciona el buzón confirmado por el restaurante.
+# OPS_ALERT_EMAIL=responsable@tudominio.es
