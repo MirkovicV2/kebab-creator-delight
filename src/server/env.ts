@@ -7,6 +7,10 @@ export interface Bindings {
   STRIPE_PUBLISHABLE_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
   APP_ORIGIN?: string;
+  ORDER_EMAIL_MODE?: string;
+  ORDER_EMAIL_FROM?: string;
+  ORDER_TRACKING_ORIGIN?: string;
+  RESEND_API_KEY?: string;
 }
 
 export async function bindings(): Promise<Bindings> {

@@ -35,9 +35,17 @@ const config = {
     STRIPE_SECRET_KEY: "sk_test_localfixture",
     STRIPE_WEBHOOK_SECRET: "whsec_" + randomUUID(),
     APP_ORIGIN: origin,
+    ORDER_EMAIL_MODE: "preview",
+    ORDER_TRACKING_ORIGIN: manual ? "http://127.0.0.1:4195" : origin,
   },
 };
 const saved = JSON.parse(await createOnce(configPath, JSON.stringify(config)));
+// Old rehearsal databases keep their account and order data when upgrading the fixture.
+if (saved.vars.ORDER_TRACKING_ORIGIN !== config.vars.ORDER_TRACKING_ORIGIN || saved.vars.ORDER_EMAIL_MODE !== "preview") {
+  saved.vars.ORDER_TRACKING_ORIGIN = config.vars.ORDER_TRACKING_ORIGIN;
+  saved.vars.ORDER_EMAIL_MODE = "preview";
+  await fs.writeFile(configPath, JSON.stringify(saved), { mode: 0o600 });
+}
 const secret = saved.vars.STRIPE_WEBHOOK_SECRET;
 const password = manual
   ? (await createOnce(path.join(root, "tablet.txt"), "tablet\n" + randomUUID() + "\n"))
@@ -122,6 +130,7 @@ const fixture = http.createServer(async (req, res) => {
         livemode: false,
         mode: p.get("mode"),
         client_reference_id: p.get("client_reference_id"),
+        customer_email: p.get("customer_email"),
         metadata: { order_ref: p.get("metadata[order_ref]") },
         amount_total: total,
         currency: "eur",

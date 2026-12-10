@@ -4,6 +4,7 @@ import { Problem } from "./http";
 import { type Order, sessionMatches } from "./orders";
 import type { Bindings } from "./env";
 import { type CheckoutGateway, type SessionData, stripeTest, webhookSigningSecret } from "./stripe";
+import { enqueueOrderEmail, validOrderEmail } from "./order-email";
 
 export async function verifyEvent(env: Bindings, raw: string, signature: string | null) {
   const stripe = stripeTest(env);
@@ -21,9 +22,21 @@ export async function verifyEvent(env: Bindings, raw: string, signature: string 
     throw new Problem(400, "Firma no válida.");
   }
 }
-export async function processEvent(db: D1Database, event: Stripe.Event, gateway: CheckoutGateway) {
+const completed = "checkout.session.completed";
+const asyncPaid = "checkout.session.async_payment_succeeded";
+
+export async function processEvent(
+  db: D1Database,
+  event: Stripe.Event,
+  gateway: CheckoutGateway,
+  env: Bindings = { DB: db },
+) {
   if (event.livemode !== false) throw new Problem(400, "Solo se admiten eventos de prueba.");
-  if (await db.prepare("SELECT 1 FROM stripe_events WHERE id=?").bind(event.id).first()) return;
+  const processed = await db.prepare("SELECT order_ref,kind FROM stripe_events WHERE id=?")
+    .bind(event.id).first<{ order_ref: string; kind: string }>();
+  if (processed) {
+    return processed.kind === completed || processed.kind === asyncPaid ? processed.order_ref : undefined;
+  }
   if (
     event.type === "charge.refunded" ||
     event.type === "refund.created" ||
@@ -43,12 +56,7 @@ export async function processEvent(db: D1Database, event: Stripe.Event, gateway:
     ]);
     return;
   }
-  if (
-    event.type !== "checkout.session.completed" &&
-    event.type !== "checkout.session.expired" &&
-    event.type !== "checkout.session.async_payment_succeeded"
-  )
-    return;
+  if (event.type !== completed && event.type !== asyncPaid && event.type !== "checkout.session.expired") return;
   const signed: SessionData = event.data.object;
   const ref = signed.metadata?.order_ref;
   if (!ref) return; // Other sandbox integrations may share the account.
@@ -77,7 +85,11 @@ export async function processEvent(db: D1Database, event: Stripe.Event, gateway:
   const intent =
     typeof current.payment_intent === "string" ? current.payment_intent : current.payment_intent?.id;
   if (!expired && !intent) throw new Problem(503, "Pago pendiente de conciliación.");
+  const to = validOrderEmail(order.email)
+    ?? validOrderEmail(current.customer_details?.email)
+    ?? validOrderEmail(current.customer_email);
   await db.batch([
+    ...(!expired && to ? [enqueueOrderEmail(env, ref, to)] : []),
     expired
       ? db.prepare("UPDATE orders SET payment='expired' WHERE ref=? AND payment='pending'").bind(ref)
       : db
@@ -85,4 +97,5 @@ export async function processEvent(db: D1Database, event: Stripe.Event, gateway:
           .bind(Date.now(), intent!, ref),
     db.prepare("INSERT OR IGNORE INTO stripe_events VALUES(?,?,?)").bind(event.id, ref, event.type),
   ]);
+  if (!expired) return ref;
 }

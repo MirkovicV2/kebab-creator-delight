@@ -4,3 +4,11 @@ STRIPE_PUBLISHABLE_KEY=pk_test_REEMPLAZAR
 STRIPE_WEBHOOK_SECRET=whsec_REEMPLAZAR
 # Debe coincidir con la URL usada en el navegador (3000 en Next, 8787 en Workers).
 APP_ORIGIN=http://localhost:3000
+
+# La vista previa guarda los correos de prueba en D1 local.
+ORDER_EMAIL_MODE=preview
+# Con un dominio de seguimiento público y un remitente verificado en Resend,
+# configura ORDER_EMAIL_MODE=resend y los tres valores siguientes en el servidor.
+# ORDER_TRACKING_ORIGIN=https://pedidos.tudominio.es
+# ORDER_EMAIL_FROM=pedidos@tudominio.es
+# RESEND_API_KEY=re_REEMPLAZAR

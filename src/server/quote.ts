@@ -27,6 +27,7 @@ export const checkoutInput = z.strictObject({
       .trim()
       .regex(/^\d{1,4}[a-zA-Z]?$/),
     unit: z.string().trim().max(80),
+    email: z.string().trim().pipe(z.email().max(254)).optional(),
   }),
 });
 export type CheckoutInput = z.infer<typeof checkoutInput>;

@@ -11,6 +11,7 @@ test("mounts the card form in the order page and waits for the webhook after com
   await page.route("**/api/checkout", (route) => {
     const body = route.request().postDataJSON();
     expect(body.expectedTotalCents).toBe(1790);
+    expect(body.customer.email).toBe("cliente@example.com");
     attempts.push(body.attempt);
     return route.fulfill({
       json: { ref, clientSecret: "client_fixture", publishableKey: "pk_test_fixture" },
@@ -48,6 +49,7 @@ test("mounts the card form in the order page and waits for the webhook after com
   await page.getByLabel("Unidades").fill("2");
   await page.getByRole("button", { name: /^Añadir/ }).click();
   await page.getByLabel("Nombre", { exact: true }).fill("Cliente de ensayo");
+  await page.getByLabel("Correo electrónico", { exact: true }).fill("cliente@example.com");
   await page.getByLabel("Teléfono", { exact: true }).fill("600222333");
   await page.getByLabel("Calle", { exact: true }).fill("Calle de Prueba Rivas Centro");
   await page.getByLabel("Número", { exact: true }).fill("1");

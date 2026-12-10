@@ -123,9 +123,11 @@ function Configurator({ product, onAdd }: { product: MenuProduct; onAdd: (line: 
 export default function OrderForm({
   requested,
   localSimulation,
+  emailPreview,
 }: {
   requested: string;
   localSimulation: boolean;
+  emailPreview: boolean;
 }) {
   const catalog = useCatalog();
   const first =
@@ -146,6 +148,7 @@ export default function OrderForm({
   const [customer, setCustomer] = useState<Customer>({
     name: "",
     phone: "",
+    email: "",
     postcode: "",
     street: "",
     house: "",
@@ -400,6 +403,25 @@ export default function OrderForm({
                     onChange={(e) => field("name", e.target.value)}
                   />
                 </label>
+                <label>
+                  Correo electrónico
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    maxLength={254}
+                    aria-describedby="tracking-email-help"
+                    value={customer.email}
+                    onChange={(e) => field("email", e.target.value)}
+                  />
+                </label>
+                <small id="tracking-email-help">
+                  {emailPreview
+                    ? "En esta prueba, el correo con tu enlace de seguimiento se guarda en la bandeja del local."
+                    : "Cuando se confirme el pago, te enviaremos aquí el enlace de seguimiento."}
+                </small>
                 <label>
                   Teléfono
                   <input

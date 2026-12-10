@@ -59,6 +59,16 @@ Desde **Mis pedidos** (`/mis-pedidos`) se puede volver al seguimiento tras cerra
 
 Los enlaces antiguos de `/pedido/resultado/[ref]` siguen funcionando. Al abrir uno se añade a **Mis pedidos** en ese navegador. Si se borran los datos del navegador, se puede recuperar el seguimiento con una copia del enlace. En esta versión local, el enlace se abre desde un navegador con acceso a la misma instancia de la web.
 
+## Correo con el enlace de seguimiento
+
+El cliente introduce su correo en los datos de reparto. Stripe recibe la misma dirección para rellenar el Checkout. Cuando el webhook verifica el pago, D1 guarda la comanda y pone en cola un correo con el número del pedido y el botón **Seguir mi pedido**. El enlace funciona sin iniciar sesión, incluso en un navegador que aún no tiene ese pedido en **Mis pedidos**.
+
+**Prueba local.** Con `ORDER_EMAIL_MODE=preview` (valor predeterminado), el mensaje se guarda en la bandeja privada del restaurante. Haz un pedido nuevo, confirma el pago y entra en **Gestión → Correos de seguimiento** (`/gestion/correos`). Abre el mensaje para comprobar el destinatario y seguir el enlace. El simulador del puerto 4195 genera enlaces de ese mismo simulador. Los pedidos pagados antes de instalar esta función conservan su enlace original.
+
+**Entrega en buzones reales.** La aplicación incluye el transporte de Resend. En el entorno del servidor configura `ORDER_EMAIL_MODE=resend`, `RESEND_API_KEY`, `ORDER_EMAIL_FROM` (dirección de un dominio verificado) y `ORDER_TRACKING_ORIGIN` (origen HTTPS público que sirva esta misma aplicación y sus pedidos). La plantilla y las variables de ejemplo están en `.dev.vars.example`. Mantén las credenciales en variables privadas. [Dominios de envío en Resend](https://resend.com/docs/dashboard/domains/introduction).
+
+Un reenvío del webhook reutiliza la notificación del pedido. Si falla la entrega del correo, el personal sigue recibiendo la comanda pagada. Los reintentos conservan el contenido y la clave de idempotencia originales. El panel permite reintentar mensajes pendientes una vez transcurrido su plazo de espera. Si el envío quedó sin respuesta y se acerca al límite de idempotencia del proveedor, queda para revisión. La aceptación del mensaje por el proveedor se registra por separado de la entrega en el buzón. [Idempotencia de Resend](https://resend.com/docs/dashboard/emails/idempotency-keys).
+
 ## Uso en el local
 
 Para probar `/gestion` en una tablet Android física por USB, activa la depuración USB, autoriza el PC y, con Android Platform Tools, ejecuta `adb reverse tcp:3000 tcp:3000`. Abre `http://localhost:3000/gestion` en Chrome de la tablet. Así la web y la D1 siguen en tu ordenador. [Acceso al servidor local desde Android](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server).

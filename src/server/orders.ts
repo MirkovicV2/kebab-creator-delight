@@ -8,6 +8,7 @@ import type { CheckoutConfiguration, CheckoutGateway, SessionData } from "./stri
 export interface Order {
   ref: string;
   number: number;
+  email: string | null;
   fingerprint: string;
   created: number;
   total_cents: number;
@@ -71,8 +72,8 @@ export async function startCheckout(
     await db.batch([
       db
         .prepare(
-          `INSERT INTO orders(ref,attempt,fingerprint,created,name,phone,address,zone_name,subtotal_cents,fee_cents,total_cents,checkout_ui)
-        SELECT ?,?,?,?,?,?,?,?,?,?,?,? FROM catalog_revision WHERE id=1 AND revision=? ON CONFLICT(attempt) DO NOTHING`,
+          `INSERT INTO orders(ref,attempt,fingerprint,created,name,phone,address,zone_name,subtotal_cents,fee_cents,total_cents,checkout_ui,email)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? FROM catalog_revision WHERE id=1 AND revision=? ON CONFLICT(attempt) DO NOTHING`,
         )
         .bind(
           ref,
@@ -87,6 +88,7 @@ export async function startCheckout(
           q.feeCents,
           q.totalCents,
           configuration.mode,
+          input.customer.email ?? null,
           catalog.revision,
         ),
       ...q.lines.map((l, index) =>
@@ -147,6 +149,7 @@ export async function startCheckout(
       Math.floor(order.created / 1000) + 3600,
       order.number,
       order.checkout_ui,
+      order.email ?? undefined,
     );
   }
   if (!sessionMatches(order, session) || (order.session_id && order.session_id !== session.id))

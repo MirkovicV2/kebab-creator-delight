@@ -7,6 +7,9 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   request,
 }) => {
   const auth = { "x-fixture-token": secret };
+  const anonymousMailbox = await request.get("/gestion/correos", { maxRedirects: 0 });
+  expect(anonymousMailbox.status()).toBe(307);
+  expect(anonymousMailbox.headers().location).toMatch(/\/gestion\/acceso$/);
   expect((await request.get("/api/gestion")).status()).toBe(401);
   expect((await request.post("/api/gestion", { data: { type: "pause", paused: true } })).status()).toBe(
     401,
@@ -22,6 +25,7 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   await page.reload();
   await expect(page.getByLabel("Cantidad de Kebab")).toHaveValue("2");
   await page.getByLabel("Nombre", { exact: true }).fill("Cliente Navegador");
+  await page.getByLabel("Correo electrónico", { exact: true }).fill("cliente@example.com");
   await page.getByLabel("Teléfono", { exact: true }).fill("600222333");
   await page.getByLabel("Calle", { exact: true }).fill("Calle exterior");
   await page.getByLabel("Número", { exact: true }).fill("7");
@@ -38,6 +42,7 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
   const sessionId = page.url().split("/").pop()!;
   const session = await (await request.get(fixture + "/session/" + sessionId, { headers: auth })).json();
   expect(session.amount_total).toBe(1790);
+  expect(session.customer_email).toBe("cliente@example.com");
   await page.goto(session.cancel_url);
   await expect(page.getByRole("heading", { name: "Has vuelto del simulador" })).toBeVisible();
   await page.goto(session.success_url);
@@ -89,6 +94,8 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     await staff.getByRole("button", { name: /^En curso/ }).click();
     await staff.getByRole("button", { name: "Activar avisos sonoros" }).click();
     await expect(staff.getByText("No hay comandas en curso.")).toBeVisible();
+    const emptyMailbox = await tablet.request.get("/gestion/correos");
+    expect(await emptyMailbox.text()).not.toContain("cliente@example.com");
     for (let i = 0; i < 2; i++)
       expect((await request.post(fixture + "/confirm/" + sessionId, { headers: auth })).status()).toBe(200);
     await expect(page.getByText("Pago de ensayo local confirmado.", { exact: true })).toBeVisible();
@@ -140,6 +147,21 @@ test("a guest orders, returns early and a signed test payment reaches the tablet
     await expect(ticket).toContainText("Entregado");
     const publicResponse = await (await request.get("/api/pedidos/" + session.client_reference_id)).json();
     expect(Object.keys(publicResponse).sort()).toEqual(["number", "payment", "stage"]);
+    await staff.getByRole("link", { name: "Correos de seguimiento" }).click();
+    const email = staff.locator("details").filter({ hasText: "cliente@example.com" });
+    await expect(email).toHaveCount(1);
+    await email.locator("summary").click();
+    const trackingLink = email.getByRole("link", { name: "Seguir mi pedido" });
+    await expect(trackingLink).toHaveAttribute("href", session.success_url);
+    const fromEmail = await browser.newPage();
+    try {
+      await fromEmail.goto((await trackingLink.getAttribute("href"))!);
+      await expect(fromEmail.getByRole("heading", { name: "Entregado", exact: true })).toBeVisible();
+      await expect(fromEmail.getByText("cliente@example.com")).toHaveCount(0);
+    } finally {
+      await fromEmail.close();
+    }
+    await staff.getByRole("link", { name: "Volver a comandas" }).click();
     await staff.getByRole("button", { name: "Cerrar sesión" }).click();
     await expect(staff).toHaveURL(/gestion\/acceso/);
     expect((await tablet.request.get("/api/gestion")).status()).toBe(401);

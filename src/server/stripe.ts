@@ -48,6 +48,8 @@ export interface SessionData {
   url: string | null;
   ui_mode?: string | null;
   client_secret?: string | null;
+  customer_details?: { email: string | null } | null;
+  customer_email?: string | null;
 }
 export type CheckoutConfiguration = { mode: "hosted" } | { mode: "embedded"; publishableKey: string };
 export interface CheckoutGateway {
@@ -60,6 +62,7 @@ export interface CheckoutGateway {
     expires: number,
     number: number,
     checkoutUI: CheckoutConfiguration["mode"],
+    email?: string,
   ): Promise<SessionData>;
   retrieve(sessionId: string): Promise<SessionData>;
   refundedCents(intent: string): Promise<number>;
@@ -76,7 +79,7 @@ export function stripeGateway(env: Bindings): CheckoutGateway {
         throw new Problem(503, "La clave publicable debe pertenecer al sandbox de Stripe.");
       return { mode: "embedded", publishableKey: key };
     },
-    create(ref, lines, fee, origin, expires, number, checkoutUI) {
+    create(ref, lines, fee, origin, expires, number, checkoutUI, email) {
       const resultUrl = origin + "/pedido/resultado/" + ref;
       const item = (name: string, amount: number, quantity: number) => ({
         quantity,
@@ -87,6 +90,7 @@ export function stripeGateway(env: Bindings): CheckoutGateway {
           mode: "payment",
           allowed_payment_method_types: ["card"],
           client_reference_id: ref,
+          ...(email ? { customer_email: email } : {}),
           metadata: { order_ref: ref, order_number: String(number) },
           payment_intent_data: { metadata: { order_ref: ref, order_number: String(number) } },
           line_items: [

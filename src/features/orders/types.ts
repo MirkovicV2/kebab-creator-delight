@@ -7,6 +7,7 @@ export interface CartLine {
 export interface Customer {
   name: string;
   phone: string;
+  email: string;
   postcode: string;
   zoneId: string;
   street: string;

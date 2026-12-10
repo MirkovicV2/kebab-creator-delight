@@ -115,6 +115,39 @@ function pay(s: SessionData) {
   s.payment_intent = "pi_" + s.id;
 }
 describe("delivery and Stripe Test", () => {
+  it("validates the tracking email before checkout and preserves the recipient on retries", async () => {
+    const original = payload();
+    const { gateway } = transport("embedded");
+    const create = vi.fn(gateway.create);
+    const submit = (email: string) =>
+      startCheckout(
+        db,
+        { ...original, customer: { ...original.customer, email } },
+        () => ({ ...gateway, create }),
+        origin,
+        now,
+      );
+    for (const invalid of [
+      "",
+      "correo-incompleto",
+      "a@example.com\r\nBcc: other@example.com",
+      "x".repeat(250) + "@example.com",
+    ]) {
+      await expect(submit(invalid)).rejects.toThrow();
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(await db.prepare("SELECT ref FROM orders WHERE attempt=?").bind(original.attempt).first()).toBeNull();
+
+    const receipt = await submit("  cliente+pedido@example.com  ");
+    expect(create.mock.calls[0]?.[7]).toBe("cliente+pedido@example.com");
+    expect(await submit("cliente+pedido@example.com")).toEqual(receipt);
+    await expect(submit("otra@example.com")).rejects.toThrow(/otro carrito/);
+    expect(create).toHaveBeenCalledTimes(1);
+    const storedEmail = await db.prepare("SELECT email FROM orders WHERE ref=?").bind(receipt.ref).first("email");
+    expect(storedEmail).toBe("cliente+pedido@example.com");
+    expect(await publicStatus(db, receipt.ref)).toEqual({ payment: "pending" });
+  });
+
   it("only sends the embedded form secret to its cart, reuses it on retry and waits for a verified webhook", async () => {
     const input = payload();
     const { gateway, sessions } = transport("embedded");
@@ -228,9 +261,11 @@ describe("delivery and Stripe Test", () => {
       });
       expect(gateway.configuration()).toEqual({ mode: "embedded", publishableKey: "pk_test_example" });
       const ref = randomUUID();
-      for (const ui of ["embedded", "hosted"] as const) {
-        await gateway.create(ref, [], 250, origin, Math.floor(now.getTime() / 1000) + 3600, 1, ui);
-      }
+      const expires = Math.floor(now.getTime() / 1000) + 3600;
+      await gateway.create(ref, [], 250, origin, expires, 1, "embedded", "cliente@example.com");
+      await gateway.create(ref, [], 250, origin, expires, 1, "hosted");
+      expect(params[0].get("customer_email")).toBe("cliente@example.com");
+      expect(params[1].has("customer_email")).toBe(false);
       expect(params[0].get("ui_mode")).toBe("embedded_page");
       expect(params[0].get("return_url")).toBe(origin + "/pedido/resultado/" + ref);
       expect(params[0].get("redirect_on_completion")).toBe("if_required");

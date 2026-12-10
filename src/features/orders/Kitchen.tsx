@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, message } from "./client";
 import PaymentReceipt, { isLocalPayment } from "./PaymentReceipt";
 import { money, nextStage, stageLabels, type Board, type Ticket } from "./types";
@@ -117,6 +118,7 @@ export default function Kitchen({ initial }: { initial: Board }) {
           <p className="editorial-kicker">DejaVu · Panel del local</p>
           <h1>Comandas</h1>
           <div className="action-row">
+            <Link href="/gestion/correos" className="outline-action" prefetch={false}>Correos de seguimiento</Link>
             <button className="outline-action" disabled={enabled} onClick={enable}>
               {enabled ? "Sonido activado" : "Activar avisos sonoros"}
             </button>
