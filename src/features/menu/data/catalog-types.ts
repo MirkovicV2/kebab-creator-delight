@@ -1,5 +1,6 @@
 import type { AllergenDefinition, MenuCategory, MenuProduct } from "./types";
 import type restaurant from "./restaurant.json";
+import type { DeliverySettings } from "@/features/orders/delivery";
 export interface Zone {
   id: string;
   name: string;
@@ -15,6 +16,7 @@ export interface Hours {
   windows: [number, number][];
 }
 export interface Catalog {
+  delivery: Omit<DeliverySettings, "zones">;
   categories: MenuCategory[];
   products: MenuProduct[];
   allergens: AllergenDefinition[];

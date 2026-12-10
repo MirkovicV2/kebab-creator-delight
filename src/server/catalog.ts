@@ -6,6 +6,7 @@ import {
   type MenuProductDocument,
 } from "@/features/menu/data";
 import type { Catalog, Hours, Zone } from "@/features/menu/data/catalog-types";
+import { deliveryHours, type DeliveryRules } from "@/features/orders/delivery";
 
 type Row = Record<string, string | number>;
 function document<T>(row: Row): T {
@@ -24,8 +25,9 @@ export async function readCatalog(db: D1Database): Promise<Catalog> {
     "SELECT weekday,label,display,windows FROM opening_hours ORDER BY weekday",
     "SELECT * FROM zones ORDER BY id",
     "SELECT revision FROM catalog_revision WHERE id=1",
+    "SELECT version,rules,confirmed_at FROM delivery_rules WHERE id=1",
   ];
-  const [categories, products, groups, options, links, allergens, info, hours, zones, revision] = (
+  const [categories, products, groups, options, links, allergens, info, hours, zones, revision, policy] = (
     await db.batch<Row>(queries.map((q) => db.prepare(q)))
   ).map((r) => r.results);
   if (!info.length) throw new Error("Falta inicializar D1 local con db:migrate y db:seed");
@@ -50,25 +52,39 @@ export async function readCatalog(db: D1Database): Promise<Catalog> {
       windows: JSON.parse(String(h.windows)),
     }),
   );
-  const deliveryZones = zones.map(
-    (z): Zone => ({
-      id: String(z.id),
-      name: String(z.name),
-      postcode: String(z.postcode),
-      streets: JSON.parse(String(z.streets)),
-      minimumCents: Number(z.minimum_cents),
-      feeCents: Number(z.fee_cents),
-    }),
-  );
+  const savedRules: DeliveryRules | null = policy[0].rules ? JSON.parse(String(policy[0].rules)) : null;
+  const days =
+    savedRules?.days ??
+    schedule.map(({ weekday, windows }) => ({
+      weekday,
+      windows: windows.map(([start, end]) => ({ start, cutoff: end, end })),
+    }));
+  const deliveryZones =
+    savedRules?.zones ??
+    zones.map(
+      (z): Zone => ({
+        id: String(z.id),
+        name: String(z.name),
+        postcode: String(z.postcode),
+        streets: JSON.parse(String(z.streets)),
+        minimumCents: Number(z.minimum_cents),
+        feeCents: Number(z.fee_cents),
+      }),
+    );
   return {
     revision: Number(revision[0].revision),
+    delivery: {
+      version: Number(policy[0].version),
+      confirmedAt: policy[0].confirmed_at == null ? null : Number(policy[0].confirmed_at),
+      days,
+    },
     paused: Boolean(info[0].paused),
     info: {
       ...document<Catalog["info"]>(info[0]),
       openingHours: schedule.map(({ day, time }) => ({ day, time })),
       serviceAreas: deliveryZones.map((z) => z.name),
     },
-    hours: schedule,
+    hours: days.map(deliveryHours),
     zones: deliveryZones,
     categories: categories.map((r) => document(r)),
     allergens: allergens.map((r) => document(r)),

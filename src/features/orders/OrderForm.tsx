@@ -11,6 +11,7 @@ import EmbeddedPayment, { type EmbeddedSession } from "./EmbeddedPayment";
 import { attemptKey, cartKey, storedAttempt, type CartAttempt } from "./cart-storage";
 import { rememberOrder } from "./tracking-storage";
 import { money, type CartLine, type Customer, type Selection } from "./types";
+import { isOpen, normalizeStreet } from "./delivery";
 
 function extras(product: MenuProduct, selections: Selection) {
   return product.modifierGroups.flatMap((g) => g.options.filter((o) => selections[g.id]?.includes(o.id)));
@@ -156,6 +157,17 @@ export default function OrderForm({
     zoneId: catalog.zones[0]?.id ?? "",
   });
   const zone = catalog.zones.find((z) => z.id === customer.zoneId);
+  const [open, setOpen] = useState<boolean | null>(null);
+  useEffect(() => {
+    const refresh = () => setOpen(isOpen(catalog, new Date()));
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [catalog]);
   useEffect(() => {
     setCart(storedCart());
     setReady(true);
@@ -206,6 +218,18 @@ export default function OrderForm({
   async function pay(e: React.FormEvent) {
     e.preventDefault();
     if (submitting.current) return;
+    if (!isOpen(catalog, new Date())) {
+      setOpen(false);
+      setError("El reparto está cerrado en este horario.");
+      return;
+    }
+    if (
+      !zone || customer.postcode !== zone.postcode ||
+      !zone.streets.some((s) => normalizeStreet(s) === normalizeStreet(customer.street))
+    ) {
+      setError("La dirección está fuera de la zona de reparto.");
+      return;
+    }
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -283,16 +307,16 @@ export default function OrderForm({
           <p className="editorial-kicker">DejaVu · Reparto</p>
           <h1>Pedido a domicilio</h1>
           <p>
-            {localSimulation ? "El pago se simula en este equipo." : "Pago de prueba con tarjeta."} Las
-            direcciones y tarifas de reparto de esta versión son de prueba.
+            {localSimulation ? "El pago se simula en este equipo." : "Pago de prueba con tarjeta."}{" "}
+            {catalog.delivery.confirmedAt === null && "Las condiciones de reparto son provisionales y están pendientes de confirmación por el local."}
           </p>
           <Link href="/carta" className="underline">
             Ver la carta y los alérgenos
           </Link>
         </header>
-        {catalog.paused && (
+        {(catalog.paused || open === false) && (
           <p role="status" className="notice">
-            El local ha pausado los pedidos.
+            {catalog.paused ? "El local ha pausado los pedidos." : "El reparto está cerrado. Consulta el horario de admisión en los datos de entrega."}
           </p>
         )}
         <fieldset className="service-columns min-w-0" disabled={busy}>
@@ -442,7 +466,7 @@ export default function OrderForm({
                   >
                     {catalog.zones.map((z) => (
                       <option key={z.id} value={z.id}>
-                        {z.name}
+                        {z.name} · {z.postcode}
                       </option>
                     ))}
                   </select>
@@ -463,7 +487,7 @@ export default function OrderForm({
                   ))}
                 </datalist>
                 <small>
-                  Dirección de prueba: {zone?.streets[0]}, 1 · {zone?.postcode} Rivas-Vaciamadrid.
+                  {catalog.delivery.confirmedAt === null ? "Ejemplo de entrega provisional" : "Ejemplo de dirección cubierta"}: {zone?.streets[0]}, 1 · {zone?.postcode}.
                 </small>
                 <div className="grid grid-cols-2 gap-3">
                   <label>
@@ -511,7 +535,7 @@ export default function OrderForm({
                     !ready ||
                     busy ||
                     !cart.length ||
-                    catalog.paused ||
+                    !open ||
                     lines.some((l) => !l.product?.available) ||
                     subtotal < (zone?.minimumCents ?? 0)
                   }

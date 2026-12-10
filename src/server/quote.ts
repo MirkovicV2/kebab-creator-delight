@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { Catalog } from "@/features/menu/data/catalog-types";
 import { money, type LineSnapshot } from "@/features/orders/types";
 import { Problem } from "./http";
+import { isOpen, normalizeStreet } from "@/features/orders/delivery";
+export { isOpen } from "@/features/orders/delivery";
 
 const id = z.string().min(1).max(100);
 const line = z.strictObject({
@@ -31,23 +33,6 @@ export const checkoutInput = z.strictObject({
   }),
 });
 export type CheckoutInput = z.infer<typeof checkoutInput>;
-const madrid = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Europe/Madrid",
-  weekday: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-export function isOpen(catalog: Pick<Catalog, "hours" | "paused">, now: Date) {
-  if (catalog.paused) return false;
-  const time = Object.fromEntries(madrid.formatToParts(now).map((part) => [part.type, part.value]));
-  const day = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(time.weekday) + 1;
-  const minute = Number(time.hour) * 60 + Number(time.minute);
-  return !!catalog.hours
-    .find((h) => h.weekday === day)
-    ?.windows.some(([start, end]) => minute >= start && minute < end);
-}
-const normalize = (s: string) => s.normalize("NFC").toLocaleLowerCase("es").replace(/\s+/g, " ").trim();
 
 export function quote(catalog: Catalog, input: CheckoutInput, now: Date) {
   if (!isOpen(catalog, now))
@@ -57,7 +42,7 @@ export function quote(catalog: Catalog, input: CheckoutInput, now: Date) {
     );
   const customer = input.customer;
   const zone = catalog.zones.find((z) => z.id === customer.zoneId && z.postcode === customer.postcode);
-  const street = zone?.streets.find((s) => normalize(s) === normalize(customer.street));
+  const street = zone?.streets.find((s) => normalizeStreet(s) === normalizeStreet(customer.street));
   if (!zone || !street) throw new Problem(422, "La dirección está fuera de la zona de reparto.");
   const lines: LineSnapshot[] = input.items.map(({ productId, quantity, selections }) => {
     const p = catalog.products.find((item) => item.id === productId);
@@ -99,7 +84,7 @@ export function quote(catalog: Catalog, input: CheckoutInput, now: Date) {
     totalCents,
     feeCents: zone.feeCents,
     zone: zone.name,
-    address: [street + " " + customer.house, customer.unit, zone.postcode + " Rivas-Vaciamadrid", zone.name]
+    address: [street + " " + customer.house, customer.unit, zone.postcode, zone.name]
       .filter(Boolean)
       .join(", "),
   };

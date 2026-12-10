@@ -29,7 +29,7 @@ export async function endpoint(action: () => Promise<Response>) {
     return json({ error: "No se pudo completar la operación. Vuelve a intentarlo." }, 500);
   }
 }
-export async function input(request: Request) {
+export async function input(request: Request, maxLength = 24000) {
   const origin = request.headers.get("origin");
   const target = new URL(request.url);
   const host = request.headers.get("host") || target.host;
@@ -37,7 +37,7 @@ export async function input(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     throw new Problem(415, "Envía datos JSON.");
   const text = await request.text();
-  if (text.length > 24000) throw new Problem(413, "Pedido demasiado grande.");
+  if (text.length > maxLength) throw new Problem(413, "Los datos enviados superan el tamaño permitido.");
   return JSON.parse(text) as unknown;
 }
 export async function digest(text: string) {
