@@ -2,14 +2,22 @@
 
 Versión local de la web del restaurante con Next.js App Router, D1 y Stripe Checkout en modo prueba. El cliente elige platos y extras sin registrarse. El local recibe en su panel los pedidos cuyo pago ha confirmado Stripe.
 
-## Puesta en marcha
+## Demo en el portátil
 
-Abre en IntelliJ el directorio de trabajo de la rama `feat/nextjs-pedidos-stripe-test`. Usa Node **22.24.0** (también indicado en `.nvmrc`) y npm. Si PowerShell muestra otra versión con `node -v`, puedes seleccionar la instalación que se preparó en este PC para la terminal actual.
+En un portátil con Git, Node **22.24.0** y npm, ejecuta estos comandos una vez desde la carpeta donde quieras descargar el proyecto.
 
-```powershell
-$env:Path = "$env:LOCALAPPDATA\deja-vu-node22\node_modules\node\bin;$env:LOCALAPPDATA\deja-vu-node22\node_modules\.bin;$env:Path"
-node -v
+```sh
+git clone --branch demo/pedidos-portatil --single-branch https://github.com/MirkovicV2/kebab-creator-delight.git dejavu-demo
+cd dejavu-demo
+npm ci
+npm run demo:local
 ```
+
+Deja la terminal abierta. El primer arranque prepara la carta, la base de datos y el usuario `tablet` en ese portátil. Abre el [panel del local](http://127.0.0.1:4195/gestion), lee la contraseña en `.local/ensayo/tablet.txt` y activa los avisos sonoros. En otra pestaña abre el [pedido de ejemplo](http://127.0.0.1:4195/pedido-online?producto=turkish-specialties-kebab). El apartado [Hacer un pedido de ensayo](#hacer-un-pedido-de-ensayo-sin-cuenta-de-stripe) incluye la dirección de reparto y los pasos hasta la entrega. Para repetir la demo mañana basta con ejecutar `npm run demo:local` desde esa carpeta.
+
+El botón **Confirmar pago de ensayo** simula el cobro en el portátil. Para mostrar el formulario oficial de tarjeta dentro de la web y ver la transacción en tu sandbox de Stripe, prepara el entorno del puerto 3000 con los dos apartados [Puesta en marcha](#puesta-en-marcha) y [Probar el cobro con Stripe](#probar-el-cobro-con-stripe).
+
+## Puesta en marcha
 
 Instala las dependencias, prepara D1 y arranca Next desde el directorio del proyecto.
 
@@ -121,7 +129,7 @@ La preview usa Wrangler y D1 local en [localhost:8787](http://localhost:8787). S
 
 Para Playwright instala Chromium la primera vez con `npx playwright install chromium`. Las pruebas crean sus propias D1 temporales. Las de navegador arrancan Next en el puerto **4175** y un doble del proveedor de pagos en **4186**, ambos en loopback. Ejercitan el cliente, un webhook firmado, el acceso del personal y la gestión desde la tablet. Las pruebas de integración cierran y abren D1 para comprobar la persistencia. El formulario incrustado se prueba con las claves del sandbox y el listener de la sección anterior.
 
-La rama es local. El workflow de GitHub Pages pertenece a la versión estática publicada desde `main`. La aplicación dinámica requiere el runtime de Workers para un eventual despliegue. Esta fase se ejecuta en localhost y utiliza una base local.
+La demo se ejecuta en localhost y utiliza la base de datos de cada portátil. El workflow de GitHub Pages publica la versión estática desde `main`. La aplicación dinámica requiere el runtime de Workers para un eventual despliegue.
 
 ## Verificación de esta entrega
 
